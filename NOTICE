@@ -1,0 +1,11 @@
+antigravity-ios-simulator
+Copyright 2026 Royo-Qiao
+
+This product includes software derived from Simpod (https://github.com/cscoderr/simpod),
+licensed under the Apache License, Version 2.0.
+
+Modifications in agy-sim-helper include:
+- Immediate initial IOSurface frame emission on stream start (eliminates static-screen black delay)
+- Per-connection SimulatorFrameCapture isolation and zero-backlog MJPEG frame coalescing with configurable maxDimension/FPS
+- Stateless HTTP /snapshot.jpg, /info.json, and /input endpoints
+- Landscape orientation projection fix in SimulatorAccessibilityBridge

@@ -1,0 +1,5 @@
+.DS_Store
+bin/
+mcp_config.json
+node_modules/
+*.tar.gz

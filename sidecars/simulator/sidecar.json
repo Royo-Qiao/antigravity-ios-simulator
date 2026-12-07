@@ -1,0 +1,21 @@
+{
+  "command": "node",
+  "args": ["main.mjs"],
+  "restart_policy": "always",
+  "display_name": "iOS Simulator",
+  "description": "Interactive live iOS Simulator in the sidebar with 60 FPS streaming, shared human & AI touch/gesture control, accessibility UI inspector, and one-click Xcode build & run.",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": false
+  },
+  "ui_config": {
+    "display_name": "iOS Simulator",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "iOS Simulator"
+      }
+    ]
+  }
+}

@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>iOS Simulator</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/preload.js"></script>
+</head>
+<body>
+  <div id="app">
+    <!-- Top Bar: Device Picker + Quick Launch / Build -->
+    <header class="topbar">
+      <div class="device-picker-wrap">
+        <span id="status-dot" class="status-dot offline" title="Simulator Status"></span>
+        <select id="device-select" class="device-select" aria-label="Select iOS Simulator">
+          <option value="">Loading Simulators…</option>
+        </select>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="dropdown-anchor">
+          <button id="btn-apps" class="pill-btn" title="Launch or Restart Installed Apps">
+            <span class="icon">🚀</span>
+            <span id="apps-label">Apps</span>
+          </button>
+          <div id="apps-menu" class="popover-menu hidden"></div>
+        </div>
+
+        <button id="btn-build" class="pill-btn primary" title="Build & Run Active Workspace Xcode Scheme">
+          <span class="icon">▶</span>
+          <span id="build-label">Run</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Live Build / AI Toast Banner -->
+    <div id="banner" class="banner hidden">
+      <span id="banner-spinner" class="spinner hidden"></span>
+      <span id="banner-text" class="banner-text"></span>
+      <button id="banner-close" class="icon-mini" title="Dismiss">✕</button>
+    </div>
+
+    <!-- Center Interactive Simulator Stage -->
+    <main id="stage" class="stage" tabindex="0" aria-label="Interactive iOS Simulator Screen">
+      <div id="empty-state" class="empty-state hidden">
+        <div class="empty-ring">
+          <button id="btn-boot-now" class="boot-circle-btn" title="Boot Simulator">▶</button>
+        </div>
+        <div id="empty-title" class="empty-title">Simulator is Shutdown</div>
+        <div id="empty-sub" class="empty-sub">Click to boot and stream live in sidebar</div>
+      </div>
+
+      <!-- Scaled & Rotated Device Hardware Container -->
+      <div id="device-scaler" class="device-scaler">
+        <div id="device-rotator" class="device-rotator">
+          <div id="device-bezel" class="device-bezel">
+            <div id="screen-surface" class="screen-surface">
+              <img id="stream-img" class="stream-img" alt="iOS Simulator Live Stream" draggable="false" />
+
+              <!-- User Touch / Alt-Pinch Indicators -->
+              <div id="touch-layer" class="overlay-layer pointer-none">
+                <div id="finger-1" class="finger-dot hidden"></div>
+                <div id="finger-2" class="finger-dot mirror hidden"></div>
+              </div>
+
+              <!-- Shared AI Live Touch Ripple & Swipe Vector Layer -->
+              <svg id="ai-svg" class="overlay-layer pointer-none" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+              <div id="ai-layer" class="overlay-layer pointer-none"></div>
+
+              <!-- Accessibility Inspector Wireframe Layer -->
+              <div id="ax-layer" class="overlay-layer hidden"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating AI Activity Pill -->
+      <div id="ai-toast" class="ai-toast hidden">
+        <span class="ai-pulse"></span>
+        <span id="ai-toast-text"></span>
+      </div>
+
+      <!-- Floating AX Hover / Selected Element Inspector Card -->
+      <div id="ax-card" class="ax-card hidden">
+        <div class="ax-card-head">
+          <span id="ax-role" class="ax-badge">AXElement</span>
+          <span id="ax-frame" class="ax-coords"></span>
+          <button id="ax-close" class="icon-mini">✕</button>
+        </div>
+        <div id="ax-title" class="ax-title"></div>
+        <div id="ax-id" class="ax-id"></div>
+        <div class="ax-actions">
+          <button id="ax-tap-btn" class="mini-btn">👆 Tap</button>
+          <button id="ax-copy-btn" class="mini-btn">📋 Copy</button>
+          <button id="ax-ask-btn" class="mini-btn accent">💬 Send to AI</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Collapsible Text / Chinese / Deep-Link Input Bar -->
+    <div id="type-drawer" class="drawer hidden">
+      <input id="type-input" type="text" class="drawer-input" placeholder="输入中文 / 英文 / Emoji 或粘贴文本发送到模拟器焦点输入框…" />
+      <button id="type-send" class="pill-btn primary">Send</button>
+      <button id="type-enter" class="pill-btn" title="Send Return Key">⏎</button>
+    </div>
+
+    <!-- Collapsible Live Console Log Drawer -->
+    <div id="log-drawer" class="log-drawer hidden">
+      <div class="log-head">
+        <span>os_log Live Console</span>
+        <input id="log-filter" type="text" class="log-filter" placeholder="Filter process (e.g. MyApp)" />
+        <button id="log-clear" class="mini-btn">Clear</button>
+      </div>
+      <pre id="log-output" class="log-output"></pre>
+    </div>
+
+    <!-- Bottom Hardware & Tools Dock -->
+    <footer class="dock">
+      <button id="btn-home" class="dock-btn" title="Home (Single click) / App Switcher (Double click)">⌂</button>
+      <button id="btn-switcher" class="dock-btn" title="App Switcher">⧉</button>
+      <button id="btn-rotate-left" class="dock-btn" title="Rotate Counter-Clockwise">↺</button>
+      <button id="btn-rotate-right" class="dock-btn" title="Rotate Clockwise">↻</button>
+      <span class="dock-sep"></span>
+      <button id="btn-inspect" class="dock-btn" title="Toggle Live Accessibility UI Inspector">🔍</button>
+      <button id="btn-type" class="dock-btn" title="Type Chinese / Unicode Text">⌨</button>
+      <button id="btn-shot-ai" class="dock-btn" title="Capture High-Res Screenshot & Send to AI Chat">📸</button>
+      <button id="btn-theme" class="dock-btn" title="Toggle iOS Light / Dark Mode">◐</button>
+      <button id="btn-logs" class="dock-btn" title="Toggle Live os_log Console">›_</button>
+
+      <div class="dropdown-anchor dock-more">
+        <button id="btn-more" class="dock-btn" title="More Simulator Controls">⋯</button>
+        <div id="more-menu" class="popover-menu up-right hidden">
+          <button data-cmd="toggle-sim-win" id="menu-sim-win">🙈 Hide macOS Simulator.app Window</button>
+          <button data-cmd="toggle-bezel" id="menu-bezel">📱 Toggle Device Bezel Frame</button>
+          <button data-cmd="clean-status">📶 Set 9:41 Clean Status Bar</button>
+          <button data-cmd="clear-status">🔄 Reset Status Bar</button>
+          <button data-cmd="open-url">🔗 Open URL / Deep Link…</button>
+          <button data-cmd="lock-btn">🔒 Press Lock / Power Button</button>
+          <hr />
+          <button data-cmd="reboot-sim">♻️ Reboot Simulator</button>
+          <button data-cmd="shutdown-sim" class="danger">⏻ Shutdown Simulator</button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

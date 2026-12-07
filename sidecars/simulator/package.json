@@ -1,0 +1,6 @@
+{
+  "name": "ios-simulator-sidecar",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Interactive iOS Simulator auxiliary pane sidecar for Antigravity"
+}
