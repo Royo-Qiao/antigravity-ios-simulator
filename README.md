@@ -150,7 +150,7 @@ flowchart LR
 
 ## Contributing & Feedback
 
-Found a bug, Xcode runtime quirk, or have a feature idea on the roadmap? Please open an [Issue](https://github.com/Royo-Qiao/antigravity-ios-simulator/issues), start a discussion, or submit a Pull Request! See [CONTRIBUTING.md](./CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md) for local build instructions and guidelines.
+Report bugs and Xcode runtime regressions in [Issues](https://github.com/Royo-Qiao/antigravity-ios-simulator/issues). To contribute a new feature, submit an implementation PR for maintainer review. See [CONTRIBUTING.md](./CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md) for local build instructions and guidelines.
 
 ---
 
