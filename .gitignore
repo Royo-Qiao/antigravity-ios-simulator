@@ -2,4 +2,6 @@
 bin/
 mcp_config.json
 node_modules/
+native/.build/
+native/.swiftpm/
 *.tar.gz

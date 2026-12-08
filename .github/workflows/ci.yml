@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    name: Validate Sidecar, MCP & Native Swift Package
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check JavaScript syntax & JSON manifests
+        run: |
+          node --check sidecars/simulator/main.mjs
+          node --check sidecars/simulator/app.js
+          node --check mcp/server.mjs
+          node -e '
+            const fs = require("fs");
+            for (const f of ["plugin.json", "sidecars/simulator/sidecar.json", "sidecars/simulator/package.json"]) {
+              JSON.parse(fs.readFileSync(f, "utf8"));
+            }
+          '
+
+      - name: Test MCP initialize & tools/list over stdio
+        run: |
+          node -e '
+            const { spawn } = require("child_process");
+            const p = spawn("node", ["mcp/server.mjs"], { stdio: ["pipe", "pipe", "inherit"] });
+            let out = "";
+            p.stdout.on("data", (d) => {
+              out += d;
+              const lines = out.trim().split("\n");
+              if (lines.length >= 2) {
+                const tools = JSON.parse(lines[1]).result.tools;
+                if (!Array.isArray(tools) || tools.length < 9) process.exit(1);
+                p.kill();
+                process.exit(0);
+              }
+            });
+            p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }) + "\n");
+            p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }) + "\n");
+            setTimeout(() => process.exit(1), 5000);
+          '
+
+      - name: Validate Swift Package manifest
+        run: |
+          cd native
+          swift package dump-package >/dev/null

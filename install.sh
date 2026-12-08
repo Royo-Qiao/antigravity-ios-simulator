@@ -4,6 +4,10 @@ set -euo pipefail
 REPO="Royo-Qiao/antigravity-ios-simulator"
 VERSION="${AGY_IOS_SIM_VERSION:-v1.0.0}"
 TARGET_DIR="${HOME}/.gemini/config/plugins/ios-simulator"
+FROM_SOURCE=0
+for arg in "$@"; do
+  [[ "$arg" == "--from-source" ]] && FROM_SOURCE=1
+done
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "Error: antigravity-ios-simulator requires macOS with Xcode & iOS Simulator." >&2
@@ -63,17 +67,27 @@ cat > "${TARGET_DIR}/mcp_config.json" <<EOF
 }
 EOF
 
-# Download prebuilt Apple Silicon native Swift daemon from GitHub Release
-HELPER_TAR_URL="https://github.com/${REPO}/releases/download/${VERSION}/agy-sim-helper-darwin-arm64.tar.gz"
-echo "==> Downloading native helper (${VERSION})..."
-if curl -fsSL "$HELPER_TAR_URL" | tar -xz -C "${TARGET_DIR}/bin"; then
+# Build from local Swift source (--from-source) or download prebuilt Apple Silicon release binary
+if [[ "$FROM_SOURCE" == "1" ]]; then
+  echo "==> Building native Swift helper (agy-sim-helper) from source..."
+  (cd "${SRC_DIR}/native" && swift build -c release)
+  cp "${SRC_DIR}/native/.build/release/agy-sim-helper" "${TARGET_DIR}/bin/agy-sim-helper"
   chmod +x "${TARGET_DIR}/bin/agy-sim-helper"
-  xattr -dr com.apple.quarantine "${TARGET_DIR}/bin/agy-sim-helper" 2>/dev/null || true
   codesign --force --sign - "${TARGET_DIR}/bin/agy-sim-helper" >/dev/null 2>&1 || true
 else
-  echo "Warning: Could not download prebuilt binary from ${HELPER_TAR_URL}." >&2
-  echo "Check https://github.com/${REPO}/releases for available assets." >&2
-  exit 1
+  HELPER_TAR_URL="https://github.com/${REPO}/releases/download/${VERSION}/agy-sim-helper-darwin-arm64.tar.gz"
+  echo "==> Downloading native helper (${VERSION})..."
+  if curl -fsSL "$HELPER_TAR_URL" | tar -xz -C "${TARGET_DIR}/bin"; then
+    chmod +x "${TARGET_DIR}/bin/agy-sim-helper"
+    xattr -dr com.apple.quarantine "${TARGET_DIR}/bin/agy-sim-helper" 2>/dev/null || true
+    codesign --force --sign - "${TARGET_DIR}/bin/agy-sim-helper" >/dev/null 2>&1 || true
+  else
+    echo "==> Release download unavailable; falling back to building from Swift source..."
+    (cd "${SRC_DIR}/native" && swift build -c release)
+    cp "${SRC_DIR}/native/.build/release/agy-sim-helper" "${TARGET_DIR}/bin/agy-sim-helper"
+    chmod +x "${TARGET_DIR}/bin/agy-sim-helper"
+    codesign --force --sign - "${TARGET_DIR}/bin/agy-sim-helper" >/dev/null 2>&1 || true
+  fi
 fi
 
 echo ""
