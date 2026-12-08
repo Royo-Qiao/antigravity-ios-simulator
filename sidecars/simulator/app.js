@@ -245,9 +245,54 @@ function renderAppsMenu() {
   }
 }
 
+let frameFallbackTimer = null;
+let frameFallbackRunning = false;
+
+function stopFrameFallback() {
+  clearTimeout(frameFallbackTimer);
+  frameFallbackRunning = false;
+}
+
+async function runFrameFallbackLoop(udid) {
+  if (frameFallbackRunning) return;
+  frameFallbackRunning = true;
+  let prevUrl = null;
+  while (frameFallbackRunning && state.activeUdid === udid) {
+    try {
+      const res = await sc.fetch(`/api/frame.jpg?udid=${encodeURIComponent(udid)}&t=${Date.now()}`, { method: 'GET' });
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        await new Promise((resolve) => {
+          el.streamImg.onload = () => {
+            el.streamImg.classList.remove('hidden');
+            if (el.streamImg.naturalWidth > 0 && el.streamImg.naturalHeight > 0) {
+              state.nativeW = el.streamImg.naturalWidth;
+              state.nativeH = el.streamImg.naturalHeight;
+              layoutSimulator();
+            }
+            resolve();
+          };
+          el.streamImg.onerror = resolve;
+          el.streamImg.src = url;
+        });
+        if (prevUrl) URL.revokeObjectURL(prevUrl);
+        prevUrl = url;
+      }
+    } catch {}
+    await new Promise((r) => setTimeout(r, 80));
+  }
+  if (prevUrl) URL.revokeObjectURL(prevUrl);
+}
+
 function connectStream(udid) {
   if (!udid) return;
+  stopFrameFallback();
+  let gotFrame = false;
   el.streamImg.onload = () => {
+    gotFrame = true;
+    clearTimeout(frameFallbackTimer);
+    el.streamImg.classList.remove('hidden');
     if (el.streamImg.naturalWidth > 0 && el.streamImg.naturalHeight > 0) {
       // Physical IOSurface buffer is portrait (width < height on iPhone/iPad)
       state.nativeW = el.streamImg.naturalWidth;
@@ -255,7 +300,17 @@ function connectStream(udid) {
       layoutSimulator();
     }
   };
+  el.streamImg.onerror = () => {
+    if (!gotFrame && state.activeUdid === udid) {
+      runFrameFallbackLoop(udid);
+    }
+  };
   el.streamImg.src = withToken(`/api/stream.mjpeg?udid=${encodeURIComponent(udid)}&t=${Date.now()}`);
+  frameFallbackTimer = setTimeout(() => {
+    if (!gotFrame && state.activeUdid === udid) {
+      runFrameFallbackLoop(udid);
+    }
+  }, 1200);
 }
 
 async function refreshState() {
@@ -879,9 +934,13 @@ function connectEvents() {
 // Boot
 // ---------------------------------------------------------------------------
 (async function init() {
-  connectEvents();
-  await refreshState();
-  sc.onWorkspaceChange((uris) => syncWorkspace(uris));
-  const initialUris = await sc.getWorkspaceUris().catch(() => []);
-  if (initialUris.length) syncWorkspace(initialUris);
+  try {
+    connectEvents();
+    await refreshState();
+    sc.onWorkspaceChange((uris) => syncWorkspace(uris));
+    const initialUris = await sc.getWorkspaceUris().catch(() => []);
+    if (initialUris.length) syncWorkspace(initialUris);
+  } catch (err) {
+    showBanner(`Init error: ${err?.message || err}`, { kind: 'error' });
+  }
 })();
