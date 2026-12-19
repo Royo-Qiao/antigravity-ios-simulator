@@ -134,6 +134,66 @@ extension SimulatorAccessibilityBridge {
         ) as? NSObject
     }
 
+    /// `-[AXPTranslator translationApplicationObjectForPid:]`
+    /// Fallback for iPadOS 26+ Stage Manager / headless boots where SpringBoard
+    /// returns nil for `frontmostApplicationWithDisplayId:0`.
+    static func resolveApplicationForPid(
+        translator: NSObject, pid: Int32
+    ) -> NSObject? {
+        let sel = NSSelectorFromString("translationApplicationObjectForPid:")
+        guard translator.responds(to: sel),
+              let imp = class_getMethodImplementation(
+                type(of: translator), sel
+              ) else { return nil }
+        typealias Fn = @convention(c) (
+            AnyObject, Selector, Int32
+        ) -> AnyObject?
+        return unsafeBitCast(imp, to: Fn.self)(
+            translator, sel, pid
+        ) as? NSObject
+    }
+
+    /// Queries `simctl spawn <udid> launchctl list` for active UIKitApplication
+    /// PIDs and SpringBoard PID inside this specific simulator container.
+    static func discoverRunningSimulatorPids(
+        udid: String
+    ) -> (appPids: [Int32], springBoardPid: Int32?) {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+        proc.arguments = ["simctl", "spawn", udid, "launchctl", "list"]
+        let outPipe = Pipe()
+        proc.standardOutput = outPipe
+        proc.standardError = FileHandle.nullDevice
+        do {
+            try proc.run()
+        } catch {
+            return ([], nil)
+        }
+        let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+        proc.waitUntilExit()
+        guard proc.terminationStatus == 0,
+              let text = String(data: data, encoding: .utf8) else {
+            return ([], nil)
+        }
+
+        var appPids: [Int32] = []
+        var sbPid: Int32?
+        for line in text.split(separator: "\n") {
+            let cols = line.split(whereSeparator: { $0 == "\t" || $0 == " " })
+            guard cols.count >= 3,
+                  let pid = Int32(cols[0]), pid > 0 else { continue }
+            let label = String(cols[2])
+            if label.hasPrefix("UIKitApplication:") && !label.contains("xctrunner") {
+                appPids.append(pid)
+            } else if label == "com.apple.SpringBoard" {
+                sbPid = pid
+            }
+        }
+        // Probe newest UIKitApplication PID first.
+        appPids.sort(by: >)
+        return (appPids, sbPid)
+    }
+
     /// `-[AXPTranslator macPlatformElementFromTranslation:]`
     static func convertToMacElement(
         translator: NSObject, translation: NSObject

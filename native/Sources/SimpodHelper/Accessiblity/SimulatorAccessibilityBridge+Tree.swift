@@ -39,17 +39,42 @@ extension SimulatorAccessibilityBridge {
         guard let translator = Self.sharedTranslator else {
             throw SimulatorAccessibilityError.translatorUnavailable
         }
-        // Get the frontmost application's translation object.
-        guard let translation = Self.resolveFrontmostApp(
+        // Get the frontmost application's translation object, falling back
+        // to direct per-PID translation when iPadOS 26+ / headless SpringBoard
+        // omits the legacy frontmost-app pointer.
+        var rootElement: NSObject?
+        if let translation = Self.resolveFrontmostApp(
             translator: translator, token: token
-        ) else {
-            throw SimulatorAccessibilityError.noFrontmostApplication
+        ) {
+            Self.tagToken(token, on: translation)
+            rootElement = Self.convertToMacElement(
+                translator: translator, translation: translation
+            )
         }
-        Self.tagToken(token, on: translation)
-        // Convert translation → mac platform element.
-        guard let rootElement = Self.convertToMacElement(
-            translator: translator, translation: translation
-        ) else {
+
+        if rootElement == nil {
+            let (appPids, sbPid) = Self.discoverRunningSimulatorPids(udid: udid)
+            var candidates = appPids
+            if let sbPid { candidates.append(sbPid) }
+            for pid in candidates {
+                guard let trans = Self.resolveApplicationForPid(
+                    translator: translator, pid: pid
+                ) else { continue }
+                Self.tagToken(token, on: trans)
+                guard let candidateEl = Self.convertToMacElement(
+                    translator: translator, translation: trans
+                ) else { continue }
+                Self.tagElementTranslation(token: token, on: candidateEl)
+                let frame = Self.readFrame(of: candidateEl)
+                let kids = Self.readChildren(of: candidateEl)
+                if frame.width > 1, frame.height > 1, !kids.isEmpty {
+                    rootElement = candidateEl
+                    break
+                }
+            }
+        }
+
+        guard let rootElement else {
             throw SimulatorAccessibilityError.noFrontmostApplication
         }
         // Build coordinate projection from the root element's frame

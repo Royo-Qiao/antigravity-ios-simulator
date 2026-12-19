@@ -31,9 +31,17 @@
     return `${url}${sep}token=${encodeURIComponent(sidecarToken)}`;
   }
 
+  function parseApiError(raw) {
+    try {
+      const obj = JSON.parse(raw);
+      if (obj && typeof obj.error === 'string') return obj.error;
+    } catch {}
+    return raw || 'Request failed';
+  }
+
   async function apiGet(path) {
     const res = await sc.fetch(path, { method: 'GET' });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) throw new Error(parseApiError(await res.text()));
     return res.json();
   }
 
@@ -42,7 +50,7 @@
       method: 'POST',
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) throw new Error(parseApiError(await res.text()));
     return res.json();
   }
 

@@ -39,6 +39,7 @@ extension SimulatorAccessibilityBridge {
         let covered = base.leafFrames()
         let points = grid.samplePoints(covered: covered)
         var discovered: [AXNode] = []
+        var consecutiveMisses = 0
         for point in points {
             if Date() >= sweepDeadline { break }
             if let node = probeElement(
@@ -47,6 +48,14 @@ extension SimulatorAccessibilityBridge {
                 ctx: ctx, depthCap: Self.sweepDepth
             ) {
                 discovered.append(node)
+                consecutiveMisses = 0
+            } else {
+                consecutiveMisses += 1
+                // When SpringBoard's display-level hit-test service is inactive
+                // (e.g. iPadOS 26+ PID fallback), bail fast instead of burning 600 XPCs.
+                if discovered.isEmpty && consecutiveMisses >= 6 {
+                    break
+                }
             }
         }
         // Graft discoveries under the deepest container that

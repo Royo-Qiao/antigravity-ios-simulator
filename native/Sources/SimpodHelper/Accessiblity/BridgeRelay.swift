@@ -48,10 +48,18 @@ final class BridgeRelay: NSObject, @unchecked Sendable {
         deadlineForToken.removeValue(forKey: token)
     }
 
-    private func lookup(token: String) -> (NSObject, Date)? {
+    private func lookup(token: String?) -> (NSObject, Date)? {
         lock.lock(); defer { lock.unlock() }
-        guard let dev = deviceForToken[token] else { return nil }
-        return (dev, deadlineForToken[token] ?? .distantFuture)
+        if let token, let dev = deviceForToken[token] {
+            return (dev, deadlineForToken[token] ?? .distantFuture)
+        }
+        // `translationApplicationObjectForPid:` does not take a token parameter,
+        // so AXPTranslator invokes the callback with nil/empty token. Fall back
+        // to the active in-flight registered session.
+        if let (tok, dev) = deviceForToken.first {
+            return (dev, deadlineForToken[tok] ?? .distantFuture)
+        }
+        return nil
     }
 
     // MARK: Delegate callbacks
@@ -61,13 +69,13 @@ final class BridgeRelay: NSObject, @unchecked Sendable {
     /// hot during element walks — every attribute read triggers a call.
     @objc dynamic
     func accessibilityTranslationDelegateBridgeCallbackWithToken(
-        _ token: NSString
+        _ token: NSString?
     ) -> Any {
-        let entry = lookup(token: token as String)
+        let key = token as String?
         let block: @convention(block) (AnyObject) -> AnyObject = {
             [weak self] request in
             guard let self else { return BridgeRelay.emptyResponse() }
-            guard let (device, deadline) = entry else {
+            guard let (device, deadline) = self.lookup(token: key) else {
                 return BridgeRelay.emptyResponse()
             }
             let remaining = max(0, deadline.timeIntervalSinceNow)
@@ -84,13 +92,13 @@ final class BridgeRelay: NSObject, @unchecked Sendable {
     /// for our purposes.
     @objc dynamic
     func accessibilityTranslationConvertPlatformFrameToSystem(
-        _ rect: CGRect, withToken token: NSString
+        _ rect: CGRect, withToken token: NSString?
     ) -> CGRect { rect }
 
     /// No root parent — we only walk downward.
     @objc dynamic
     func accessibilityTranslationRootParentWithToken(
-        _ token: NSString
+        _ token: NSString?
     ) -> AnyObject? { nil }
 
     // MARK: XPC forwarding

@@ -188,6 +188,12 @@ final class SimulatorAccessibilityBridge: NSObject, @unchecked Sendable {
         // frontmostApplication call returns nil because the translator
         // can't route XPC requests to any simulator device.
         inst.setValue(sharedRelay, forKey: "bridgeTokenDelegate")
+        if inst.responds(to: NSSelectorFromString("setSupportsDelegateTokens:")) {
+            inst.setValue(true, forKey: "supportsDelegateTokens")
+        }
+        if inst.responds(to: NSSelectorFromString("setAccessibilityEnabled:")) {
+            inst.setValue(true, forKey: "accessibilityEnabled")
+        }
         return inst
     }()
 
