@@ -1,19 +1,19 @@
 # Antigravity iOS Simulator
 
-**Interactive live iOS & iPadOS Simulator directly inside Google Antigravity's right-hand sidebar (Auxiliary Pane) — with 60 FPS zero-copy streaming, shared human & AI touch control, live Accessibility UI Inspector, one-click Xcode Build & Run, and a zero-dependency MCP Server.**
+**Interactive live iOS & iPadOS Simulator directly inside Google Antigravity's right-hand sidebar (Auxiliary Pane) — featuring a Zero-G Optical Workbench UI, authentic Apple `DeviceKit` hardware bezels, `⌘ + Drag` Spatial Lasso-to-Chat, 60 FPS zero-copy streaming, shared human & AI touch co-presence, one-click Xcode Build & Run, and a zero-dependency MCP Server.**
 
 [![CI](https://github.com/Royo-Qiao/antigravity-ios-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/Royo-Qiao/antigravity-ios-simulator/actions/workflows/ci.yml)
 [![Platform: macOS Apple Silicon](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple)](https://github.com/Royo-Qiao/antigravity-ios-simulator)
 [![Antigravity Plugin](https://img.shields.io/badge/Google%20Antigravity-Sidecar%20%2B%20MCP-0A84FF)](https://github.com/Royo-Qiao/antigravity-ios-simulator)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-30D158)](./LICENSE)
 
-> **中文简介**：为 **Google Antigravity** 打造的原生右侧栏可交互 **iOS / iPadOS 模拟器插件（Sidecar + MCP + Skill）**。对标并超越 Claude Desktop 侧栏模拟器：60 FPS 零拷贝实时画面、人机共享操控 + AI 触控波纹可视化、实时 SwiftUI/UIKit 无障碍树检查器、一键增量编译运行 Xcode 工程、支持中文/Emoji 输入及远程会话访问。
+> **中文简介**：为 **Google Antigravity** 打造的原生右侧栏可交互 **iOS / iPadOS 模拟器插件（Sidecar + MCP + Skill）**。独创 **Zero-G 光学工作台 UI**：原生 Apple `DeviceKit` 硬件边框与物理按键、`⌘ + 拖拽` 框选任意区域连同 SwiftUI 无障碍节点一键发送给 AI、形态自适应磁吸底栏（内联展开中文/Emoji/URL 输入）、60 FPS 零拷贝实时画面、AI 触控光谱波纹与空间轨迹记忆，以及一键编译运行 Xcode 工程。
 
 ---
 
 ## Preview
 
-![Antigravity iOS Simulator sidebar showing live 60 FPS iPadOS Settings stream, purple AI touch ripple, and hoverable SwiftUI Accessibility UI Inspector](./assets/preview.png)
+![Antigravity iOS Simulator Zero-G sidebar UI showing Horizon Capsule, authentic Apple DeviceKit hardware bezel, Morphing Magnetic Dock, and Spatial AI Lens X-Ray wireframes](./assets/preview.png)
 
 ---
 
@@ -21,17 +21,17 @@
 
 Claude Desktop shipped an interactive iOS Simulator side pane, while Google Antigravity's plugin ecosystem had **no interactive iOS Simulator Sidecar**. This plugin brings a native-feeling, full closed-loop iOS/iPadOS development workflow directly into Antigravity's Auxiliary Pane.
 
-| Feature | **Antigravity iOS Simulator** | Claude Desktop iOS Pane | Standalone `Simulator.app` |
+| Feature | **Antigravity iOS Simulator** | Codex `serve-sim` | Claude Desktop iOS Pane |
 | :--- | :---: | :---: | :---: |
-| Live 60 FPS interactive sidebar stream | ✅ Zero-copy `IOSurface` | ✅ | ❌ Separate window |
-| Background `IndigoHID` input (never steals mouse) | ✅ | ✅ | ❌ Needs focus |
-| Shared Human & AI control with live touch ripples | ✅ Glowing ripples & swipe arrows | ✅ | ❌ |
-| Works over Remote Control / SSH sessions | ✅ Proxied via `plugin://` | ❌ Local only | ❌ |
-| Live Accessibility UI Inspector (`🔍` + Send to AI) | ✅ Click any view → Ask AI | ❌ | ❌ |
-| One-click workspace Xcode Build & Run (`▶ Run`) | ✅ Auto-detects scheme | Via prompt | Via Xcode |
-| Chinese / CJK / Emoji input bar (`⌨`) | ✅ Built-in | ❌ | Manual paste |
-| Live `os_log` console drawer (`›_`) | ✅ Filtered by process | ❌ | ❌ |
-| Hide standalone `Simulator.app` window | ✅ One-click toggle | ✅ | ❌ |
+| Live 60 FPS zero-copy `IOSurface` stream | ✅ `<20ms` first paint | ✅ | ✅ |
+| Authentic Apple `DeviceKit` bezel + tactile edge buttons | ✅ + Pure Glass Slab toggle | ✅ | ❌ |
+| Adaptive Dark & Light IDE theme (`Google Sans Flex`) | ✅ Syncs with Antigravity | ❌ Dark only | ✅ |
+| **`⌘ + Drag` Spatial Lasso → Cropped Image + AX to Chat** | ✅ Region crop + SwiftUI nodes | ❌ | ❌ |
+| **Spatial AI Lens (Live SwiftUI X-Ray Blueprints)** | ✅ Click or Lasso → Send to Chat | Basic inspect | ❌ |
+| Shared Human & AI co-presence + Ghost Breadcrumbs | ✅ Spectral aura + touch memory | ❌ | ✅ |
+| Inline Morphing Dock (Chinese / CJK / Emoji / Deep Link) | ✅ Zero-popup inline morph | ❌ | ❌ |
+| One-click workspace Xcode Build & Run (`▶`) | ✅ Spectral build ring | ❌ | Via prompt |
+| Works over Remote Control / SSH (`plugin://` proxy) | ✅ | Browser URL | ❌ Local only |
 
 ---
 
@@ -116,11 +116,11 @@ Bundles a zero-dependency stdio MCP server (`ios-simulator`) with 9 tools:
 | `ios_sim_screenshot` | Instant ~15ms zero-copy `IOSurface` snapshot returned inline as an image + file path |
 | `ios_sim_app_control` | `launch`, `terminate`, `install`, `open_url`, `appearance` (`light`/`dark`), `logs` (`os_log`) |
 
-### 4. Built-in Developer Tools
-- **`🔍` Live UI Inspector**: Hover over any element to inspect its accessibility role, label, identifier, and frame — click **`💬 Send to AI`** to quote that exact element into your conversation.
-- **`▶ Run` Workspace Build & Launch**: Reads Antigravity's active workspace (`window.sidecar.getWorkspaceUris()`), detects `.xcodeproj`/`.xcworkspace`, builds incrementally, installs, and launches.
-- **`🚀 Apps` Quick Launcher**: Lists user-installed apps on the simulator for 1-click relaunch.
-- **`📸` Screenshot → AI**, **`◐` Light/Dark Mode**, **`📶` 9:41 Clean Status Bar**, **`🔗` Deep Link Launcher**, **`›_` Live `os_log` Console**, and **`🙈` Hide `Simulator.app` Window**.
+### 4. Signature Zero-G Optical Workbench & Spatial AI Co-Pilot
+- **The Horizon Capsule**: Unified top floating glass instrument combining device/runtime matrix switching, 1-click app launch/terminate, Apple `DeviceKit` Bezel vs. Pure Glass Slab toggle, and one-click Xcode workspace **Build & Run (`▶`)** with a 4-tone Antigravity spectral progress ring.
+- **`⌘ + Drag` Spatial Lasso → Chat**: Hold `⌘` anytime (or activate the center **Spatial Lens Jewel `✦`**) and drag across any broken UI region on the live simulator — crops the upright Retina sub-image, extracts overlapping SwiftUI/UIKit accessibility nodes, and sends both directly into your Antigravity chat in one wordless gesture.
+- **The Morphing Magnetic Dock**: Symmetric 3-chamber glass dock (`Home · Rotate · Appearance  [ ✦ Spatial Lens ]  Input · Shutter · Studio`) that **morphs inline** into a sleek Chinese/CJK/Emoji & Deep-Link input capsule without covering the device display.
+- **Studio Drawer & Live `os_log` HUD**: One-click `9:41` clean status bar override, live process-filtered `os_log` stream (`⌘L`), deep-link launcher (`⌘U`), and standalone `Simulator.app` window hider.
 
 ---
 

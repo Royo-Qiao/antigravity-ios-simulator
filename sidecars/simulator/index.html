@@ -1,148 +1,378 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>iOS Simulator</title>
-  <link rel="stylesheet" href="/styles.css" />
   <script src="/preload.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    media="print"
+    onload="this.media='all'"
+    href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:ROND,opsz,wdth,wght@0..100,6..144,92..100,400..700&family=Google+Sans+Code:wght@400..600&display=swap"
+  />
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <div id="app">
-    <!-- Top Bar: Device Picker + Quick Launch / Build -->
-    <header class="topbar">
-      <div class="device-picker-wrap">
-        <span id="status-dot" class="status-dot offline" title="Simulator Status"></span>
-        <select id="device-select" class="device-select" aria-label="Select iOS Simulator">
-          <option value="">Loading Simulators…</option>
-        </select>
-      </div>
+    <main id="stage" class="stage" tabindex="0" aria-label="Antigravity iOS Simulator">
+      <!-- Zero-G Optical Micro-Dot Field -->
+      <div class="optical-grid" aria-hidden="true"></div>
 
-      <div class="topbar-actions">
-        <div class="dropdown-anchor">
-          <button id="btn-apps" class="pill-btn" title="Launch or Restart Installed Apps">
-            <span class="icon">🚀</span>
-            <span id="apps-label">Apps</span>
+      <!-- Top Zone: The Horizon Capsule (Identity + Runtime Matrix + Frame Mode + Build) -->
+      <header class="horizon-wrap">
+        <div id="horizon-capsule" class="horizon-capsule" data-state="idle">
+          <button
+            id="device-trigger"
+            class="device-trigger"
+            type="button"
+            aria-expanded="false"
+            data-tip="Simulators & Installed Apps"
+          >
+            <svg id="device-glyph" class="device-glyph" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="1.75" width="10" height="12.5" rx="2.1" />
+              <line x1="6.75" y1="12.1" x2="9.25" y2="12.1" />
+            </svg>
+            <span id="device-name" class="device-name">Connecting…</span>
+            <span id="telemetry-pill" class="telemetry-pill">
+              <span id="status-dot" class="status-dot offline"></span>
+              <span id="status-word" class="status-word">IDLE</span>
+            </span>
+            <svg class="chevron-svg" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3.25 4.75L6 7.5L8.75 4.75" />
+            </svg>
           </button>
-          <div id="apps-menu" class="popover-menu hidden"></div>
-        </div>
 
-        <button id="btn-build" class="pill-btn primary" title="Build & Run Active Workspace Xcode Scheme">
-          <span class="icon">▶</span>
-          <span id="build-label">Run</span>
-        </button>
-      </div>
-    </header>
+          <span class="horizon-sep" aria-hidden="true"></span>
 
-    <!-- Live Build / AI Toast Banner -->
-    <div id="banner" class="banner hidden">
-      <span id="banner-spinner" class="spinner hidden"></span>
-      <span id="banner-text" class="banner-text"></span>
-      <button id="banner-close" class="icon-mini" title="Dismiss">✕</button>
-    </div>
+          <div class="horizon-tools">
+            <button
+              id="btn-bezel-mode"
+              class="horizon-icon-btn"
+              type="button"
+              data-tip="Toggle Hardware Bezel"
+              aria-label="Toggle Hardware Bezel"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3.75" y="2.25" width="10.5" height="13.5" rx="2.4" />
+                <rect x="5.6" y="4.1" width="6.8" height="9.8" rx="1" stroke-opacity="0.48" />
+              </svg>
+            </button>
 
-    <!-- Center Interactive Simulator Stage -->
-    <main id="stage" class="stage" tabindex="0" aria-label="Interactive iOS Simulator Screen">
-      <div id="empty-state" class="empty-state hidden">
-        <div class="empty-ring">
-          <button id="btn-boot-now" class="boot-circle-btn" title="Boot Simulator">▶</button>
-        </div>
-        <div id="empty-title" class="empty-title">Simulator is Shutdown</div>
-        <div id="empty-sub" class="empty-sub">Click to boot and stream live in sidebar</div>
-      </div>
-
-      <!-- Scaled & Rotated Device Hardware Container -->
-      <div id="device-scaler" class="device-scaler">
-        <div id="device-rotator" class="device-rotator">
-          <div id="device-bezel" class="device-bezel">
-            <div id="screen-surface" class="screen-surface">
-              <img id="stream-img" class="stream-img hidden" alt="iOS Simulator Live Stream" draggable="false" />
-
-              <!-- User Touch / Alt-Pinch Indicators -->
-              <div id="touch-layer" class="overlay-layer pointer-none">
-                <div id="finger-1" class="finger-dot hidden"></div>
-                <div id="finger-2" class="finger-dot mirror hidden"></div>
-              </div>
-
-              <!-- Shared AI Live Touch Ripple & Swipe Vector Layer -->
-              <svg id="ai-svg" class="overlay-layer pointer-none" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
-              <div id="ai-layer" class="overlay-layer pointer-none"></div>
-
-              <!-- Accessibility Inspector Wireframe Layer -->
-              <div id="ax-layer" class="overlay-layer hidden"></div>
-            </div>
+            <button
+              id="btn-build"
+              class="horizon-icon-btn build-btn"
+              type="button"
+              data-tip="Build & Run Scheme"
+              aria-label="Build and Run Workspace Scheme"
+            >
+              <svg id="icon-play" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M4.75 3.3a.72.72 0 0 1 1.09-.62l6.55 4.1a.72.72 0 0 1 0 1.22l-6.55 4.1a.72.72 0 0 1-1.09-.61V3.3Z" />
+              </svg>
+              <span id="build-ring" class="build-ring hidden"></span>
+            </button>
           </div>
         </div>
+
+        <!-- Transient Whisper Pill (Build / AI / Lasso Feedback) -->
+        <div id="whisper-banner" class="whisper-banner hidden" role="status">
+          <span class="whisper-spark" aria-hidden="true"></span>
+          <span id="whisper-text"></span>
+        </div>
+
+        <!-- Spatial Device & Installed App Matrix Sheet -->
+        <div id="device-sheet" class="glass-popover device-sheet hidden">
+          <div id="apps-section" class="sheet-section hidden">
+            <div class="sheet-heading">
+              <span>INSTALLED APPS</span>
+              <span class="sheet-subhint">CLICK TO LAUNCH</span>
+            </div>
+            <div id="apps-list" class="sheet-list"></div>
+          </div>
+          <div id="booted-section" class="sheet-section hidden">
+            <div class="sheet-heading">
+              <span>ACTIVE SIMULATORS</span>
+              <span class="sheet-subhint">LIVE</span>
+            </div>
+            <div id="booted-list" class="sheet-list"></div>
+          </div>
+          <div id="available-section" class="sheet-section hidden">
+            <div class="sheet-heading">
+              <span>AVAILABLE RUNTIMES</span>
+            </div>
+            <div id="available-list" class="sheet-list"></div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Powered-Off / Standby Orb -->
+      <div id="empty-state" class="empty-state hidden">
+        <button id="btn-boot-now" class="power-orb" type="button" title="Boot Simulator">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <path d="M12 3.25v7.75" />
+            <path d="M17.5 6.5a7.8 7.8 0 1 1-11 0" />
+          </svg>
+        </button>
+        <div id="empty-title" class="empty-title">Simulator Standby</div>
       </div>
 
-      <!-- Floating AI Activity Pill -->
-      <div id="ai-toast" class="ai-toast hidden">
-        <span class="ai-pulse"></span>
-        <span id="ai-toast-text"></span>
+      <!-- Center Zone: Zero-G Hardware Rig -->
+      <div id="device-scaler" class="device-scaler">
+        <!-- Living Screen-Sampled Ambient Halo -->
+        <img id="ambient-img" class="ambient-img hidden" alt="" aria-hidden="true" draggable="false" />
+
+        <div id="device-rotator" class="device-rotator">
+          <div id="hardware-chassis" class="hardware-chassis">
+            <!-- Physical Apple DeviceKit Edge Buttons (Under-Bezel Layer) -->
+            <div id="hw-buttons-under" class="hw-buttons-layer"></div>
+
+            <!-- Live iOS Display Surface -->
+            <div id="screen-surface" class="screen-surface">
+              <img id="stream-img" class="stream-img hidden" alt="iOS Simulator Display" draggable="false" />
+              <div id="shutter-flash" class="shutter-flash"></div>
+
+              <!-- Option-Pinch Optical Axis & Two-Finger Reticles -->
+              <svg id="pinch-svg" class="overlay-layer pointer-none hidden" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+                <line id="pinch-axis" x1="500" y1="500" x2="500" y2="500" stroke="rgba(255,255,255,0.42)" stroke-width="2" stroke-dasharray="9 7" />
+              </svg>
+              <div id="touch-layer" class="overlay-layer pointer-none">
+                <div id="finger-1" class="finger-ring hidden"></div>
+                <div id="finger-2" class="finger-ring mirror hidden"></div>
+              </div>
+
+              <!-- Antigravity AI Co-Presence Ripples, Trajectories & Ghost Breadcrumbs -->
+              <svg id="ai-svg" class="overlay-layer pointer-none" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+              <div id="ai-layer" class="overlay-layer pointer-none"></div>
+              <div id="ai-breadcrumbs" class="overlay-layer pointer-none"></div>
+
+              <!-- Aerospace X-Ray Accessibility Blueprint Layer -->
+              <div id="ax-layer" class="overlay-layer hidden"></div>
+
+              <!-- Spatial Lasso Selection Marquee (Cmd+Drag or Lens Drag -> Chat) -->
+              <div id="lasso-layer" class="overlay-layer pointer-none">
+                <div id="lasso-box" class="lasso-box hidden">
+                  <span id="lasso-badge" class="lasso-badge">0 × 0</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Authentic Apple DeviceKit Bezel & Over-Bezel Physical Buttons -->
+            <img id="bezel-img" class="bezel-img pointer-none hidden" alt="" aria-hidden="true" draggable="false" />
+            <div id="hw-buttons-over" class="hw-buttons-layer"></div>
+          </div>
+        </div>
+
+        <!-- Corner Gimbal Arc Handle (Click = +90°, Shift/Right-Click = -90°) -->
+        <button
+          id="btn-corner-rotate"
+          class="corner-arc-btn"
+          type="button"
+          data-tip="Rotate 90° · ⇧ Reverse"
+          aria-label="Rotate 90 degrees"
+        >
+          <svg viewBox="0 0 28 28" fill="none">
+            <path d="M23.2 7.2 A 15.8 15.8 0 0 1 7.2 23.2" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" />
+            <path d="M10.8 23.6 L6.7 23.2 L7.6 19.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
       </div>
 
-      <!-- Floating AX Hover / Selected Element Inspector Card -->
-      <div id="ax-card" class="ax-card hidden">
-        <div class="ax-card-head">
-          <span id="ax-role" class="ax-badge">AXElement</span>
-          <span id="ax-frame" class="ax-coords"></span>
-          <button id="ax-close" class="icon-mini">✕</button>
+      <!-- Surgical X-Ray Hover Readout -->
+      <div id="ax-hover-tag" class="ax-hover-tag hidden"></div>
+
+      <!-- Pinned SwiftUI Element Inspector Chip -->
+      <div id="ax-card" class="glass-card ax-card hidden">
+        <div class="ax-card-top">
+          <span id="ax-role" class="ax-role-tag">Button</span>
+          <span id="ax-frame" class="ax-frame-mono"></span>
+          <button id="ax-close" class="micro-close" type="button" aria-label="Close Inspector">
+            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+              <path d="M3 3l6 6M9 3l-6 6" />
+            </svg>
+          </button>
         </div>
         <div id="ax-title" class="ax-title"></div>
         <div id="ax-id" class="ax-id"></div>
         <div class="ax-actions">
-          <button id="ax-tap-btn" class="mini-btn">👆 Tap</button>
-          <button id="ax-copy-btn" class="mini-btn">📋 Copy</button>
-          <button id="ax-ask-btn" class="mini-btn accent">💬 Send to AI</button>
+          <button id="ax-tap-btn" class="chip-btn" type="button">Tap</button>
+          <button id="ax-copy-btn" class="chip-btn" type="button">Copy JSON</button>
+          <button id="ax-ask-btn" class="chip-btn spectral" type="button">
+            <svg viewBox="0 0 14 14" fill="currentColor" width="11" height="11">
+              <path d="M7 1.2c.35 2.7 1.1 3.45 3.8 3.8-2.7.35-3.45 1.1-3.8 3.8-.35-2.7-1.1-3.45-3.8-3.8 2.7-.35 3.45-1.1 3.8-3.8Z" />
+            </svg>
+            <span>Send to Chat</span>
+          </button>
         </div>
       </div>
+
+      <!-- Floating Translucent os_log Stream HUD -->
+      <div id="log-drawer" class="glass-card log-hud hidden">
+        <div class="log-hud-bar">
+          <span class="log-live-dot"></span>
+          <span class="log-hud-title">os_log</span>
+          <input id="log-filter" type="text" class="log-filter" placeholder="Filter process…" autocomplete="off" />
+          <button id="log-clear" class="chip-btn" type="button">Clear</button>
+          <button id="log-close" class="micro-close" type="button" aria-label="Close Console">
+            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+              <path d="M3 3l6 6M9 3l-6 6" />
+            </svg>
+          </button>
+        </div>
+        <pre id="log-output" class="log-output"></pre>
+      </div>
+
+      <!-- Bottom Zone: The Morphing Magnetic Dock -->
+      <footer class="dock-wrap">
+        <div id="magnetic-dock" class="magnetic-dock" data-mode="resting">
+          <!-- Resting 3-Chamber Instrument -->
+          <div class="dock-resting">
+            <!-- Left Chamber: Hardware Physics -->
+            <div class="dock-chamber">
+              <button id="btn-home" class="dock-btn" type="button" data-tip="Home · 2× Switcher" aria-label="Home">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4.25" y="4.25" width="11.5" height="11.5" rx="3.5" />
+                </svg>
+              </button>
+
+              <button id="btn-rotate" class="dock-btn" type="button" data-tip="Rotate 90°" aria-label="Rotate">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4.25" y="6.5" width="8.5" height="9.25" rx="2" />
+                  <path d="M10.75 3.75H13a3 3 0 0 1 3 3v2.25" />
+                  <path d="M14.35 7.55L16 9.2l1.65-1.65" />
+                </svg>
+              </button>
+
+              <button id="btn-theme" class="dock-btn" type="button" data-tip="Light / Dark iOS" aria-label="Appearance">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55">
+                  <circle cx="10" cy="10" r="5.9" />
+                  <path d="M10 4.1a5.9 5.9 0 0 1 0 11.8Z" fill="currentColor" stroke="none" />
+                </svg>
+              </button>
+            </div>
+
+            <!-- Center Hero Jewel: Antigravity Spatial AI Lens (X-Ray + Lasso -> Chat) -->
+            <button
+              id="btn-inspect"
+              class="lens-jewel"
+              type="button"
+              data-tip="Spatial Lens · ⌘-Drag Lasso"
+              aria-label="Spatial AI Lens and UI Inspector"
+            >
+              <span class="jewel-ring" aria-hidden="true"></span>
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3.75 6.5V5A1.25 1.25 0 0 1 5 3.75h1.5" />
+                <path d="M13.5 3.75H15A1.25 1.25 0 0 1 16.25 5v1.5" />
+                <path d="M16.25 13.5V15A1.25 1.25 0 0 1 15 16.25h-1.5" />
+                <path d="M6.5 16.25H5A1.25 1.25 0 0 1 3.75 15v-1.5" />
+                <path
+                  d="M10 6.4c.35 2.45 1.15 3.25 3.6 3.6-2.45.35-3.25 1.15-3.6 3.6-.35-2.45-1.15-3.25-3.6-3.6 2.45-.35 3.25-1.15 3.6-3.6Z"
+                  fill="currentColor"
+                  stroke="none"
+                />
+              </svg>
+            </button>
+
+            <!-- Right Chamber: AI Bridge & Studio -->
+            <div class="dock-chamber">
+              <button id="btn-type" class="dock-btn" type="button" data-tip="Type Text / 中文 / URL" aria-label="Text Input">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2.75" y="5" width="14.5" height="10" rx="2.3" />
+                  <path d="M6 8.25h.01M10 8.25h.01M14 8.25h.01M7 11.75h6" />
+                </svg>
+              </button>
+
+              <button id="btn-shot-ai" class="dock-btn" type="button" data-tip="Frame → Chat" aria-label="Send Frame to Chat">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="10" cy="10" r="6.1" />
+                  <circle cx="10" cy="10" r="2.3" />
+                  <line x1="10" y1="3.9" x2="11.9" y2="8.2" />
+                  <line x1="15.3" y1="6.95" x2="11.1" y2="11.85" />
+                  <line x1="15.3" y1="13.05" x2="8.9" y2="11.85" />
+                  <line x1="10" y1="16.1" x2="8.1" y2="11.8" />
+                  <line x1="4.7" y1="13.05" x2="8.9" y2="8.15" />
+                  <line x1="4.7" y1="6.95" x2="11.1" y2="8.15" />
+                </svg>
+              </button>
+
+              <div class="popover-anchor">
+                <button id="btn-more" class="dock-btn" type="button" data-tip="Console & Studio" aria-label="Studio Controls">
+                  <span id="log-indicator" class="btn-dot hidden"></span>
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="4.25" y1="6.75" x2="15.75" y2="6.75" />
+                    <circle cx="8" cy="6.75" r="1.75" fill="var(--dock-surface-solid)" />
+                    <line x1="4.25" y1="13.25" x2="15.75" y2="13.25" />
+                    <circle cx="12.25" cy="13.25" r="1.75" fill="var(--dock-surface-solid)" />
+                  </svg>
+                </button>
+
+                <!-- Studio & Console Popover -->
+                <div id="more-menu" class="glass-popover more-sheet hidden">
+                  <button type="button" data-cmd="toggle-logs" id="menu-logs">
+                    <span>Live os_log Console</span>
+                    <kbd>⌘L</kbd>
+                  </button>
+                  <button type="button" data-cmd="open-url">
+                    <span>Open Deep Link…</span>
+                    <kbd>⌘U</kbd>
+                  </button>
+                  <div class="sheet-sep"></div>
+                  <button type="button" data-cmd="app-switcher">
+                    <span>App Switcher</span>
+                    <kbd>2×⌂</kbd>
+                  </button>
+                  <button type="button" data-cmd="lock-btn">
+                    <span>Lock Screen</span>
+                    <kbd>⌃⌘Q</kbd>
+                  </button>
+                  <button type="button" data-cmd="clean-status">
+                    <span>9:41 Clean Status Bar</span>
+                    <span class="status-pill-mini">9:41</span>
+                  </button>
+                  <button type="button" data-cmd="clear-status">
+                    <span>Reset Status Bar</span>
+                  </button>
+                  <button type="button" data-cmd="toggle-sim-win" id="menu-sim-win">
+                    <span>Hide Simulator.app</span>
+                  </button>
+                  <div class="sheet-sep"></div>
+                  <button type="button" data-cmd="reboot-sim">
+                    <span>Reboot Device</span>
+                  </button>
+                  <button type="button" data-cmd="shutdown-sim" class="danger">
+                    <span>Shut Down</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Inline Morphed Input State (Text / CJK / Emoji / Deep Link) -->
+          <div class="dock-input-bar">
+            <button id="input-mode-btn" class="input-mode-pill" type="button" title="Switch Text / Deep Link Mode">Aa</button>
+            <input
+              id="type-input"
+              type="text"
+              class="morphed-input"
+              placeholder="Type text, 中文, or Emoji…"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button id="type-send" class="morphed-action send" type="button" title="Send (Enter)">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3.5 8h9M8.75 4.25L12.5 8l-3.75 3.75" />
+              </svg>
+            </button>
+            <button id="type-close" class="morphed-action" type="button" title="Collapse (Esc)">
+              <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round">
+                <path d="M3.75 3.75l6.5 6.5M10.25 3.75l-6.5 6.5" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </footer>
     </main>
-
-    <!-- Collapsible Text / Chinese / Deep-Link Input Bar -->
-    <div id="type-drawer" class="drawer hidden">
-      <input id="type-input" type="text" class="drawer-input" placeholder="输入中文 / 英文 / Emoji 或粘贴文本发送到模拟器焦点输入框…" />
-      <button id="type-send" class="pill-btn primary">Send</button>
-      <button id="type-enter" class="pill-btn" title="Send Return Key">⏎</button>
-    </div>
-
-    <!-- Collapsible Live Console Log Drawer -->
-    <div id="log-drawer" class="log-drawer hidden">
-      <div class="log-head">
-        <span>os_log Live Console</span>
-        <input id="log-filter" type="text" class="log-filter" placeholder="Filter process (e.g. MyApp)" />
-        <button id="log-clear" class="mini-btn">Clear</button>
-      </div>
-      <pre id="log-output" class="log-output"></pre>
-    </div>
-
-    <!-- Bottom Hardware & Tools Dock -->
-    <footer class="dock">
-      <button id="btn-home" class="dock-btn" title="Home (Single click) / App Switcher (Double click)">⌂</button>
-      <button id="btn-switcher" class="dock-btn" title="App Switcher">⧉</button>
-      <button id="btn-rotate-left" class="dock-btn" title="Rotate Counter-Clockwise">↺</button>
-      <button id="btn-rotate-right" class="dock-btn" title="Rotate Clockwise">↻</button>
-      <span class="dock-sep"></span>
-      <button id="btn-inspect" class="dock-btn" title="Toggle Live Accessibility UI Inspector">🔍</button>
-      <button id="btn-type" class="dock-btn" title="Type Chinese / Unicode Text">⌨</button>
-      <button id="btn-shot-ai" class="dock-btn" title="Capture High-Res Screenshot & Send to AI Chat">📸</button>
-      <button id="btn-theme" class="dock-btn" title="Toggle iOS Light / Dark Mode">◐</button>
-      <button id="btn-logs" class="dock-btn" title="Toggle Live os_log Console">›_</button>
-
-      <div class="dropdown-anchor dock-more">
-        <button id="btn-more" class="dock-btn" title="More Simulator Controls">⋯</button>
-        <div id="more-menu" class="popover-menu up-right hidden">
-          <button data-cmd="toggle-sim-win" id="menu-sim-win">🙈 Hide macOS Simulator.app Window</button>
-          <button data-cmd="toggle-bezel" id="menu-bezel">📱 Toggle Device Bezel Frame</button>
-          <button data-cmd="clean-status">📶 Set 9:41 Clean Status Bar</button>
-          <button data-cmd="clear-status">🔄 Reset Status Bar</button>
-          <button data-cmd="open-url">🔗 Open URL / Deep Link…</button>
-          <button data-cmd="lock-btn">🔒 Press Lock / Power Button</button>
-          <hr />
-          <button data-cmd="reboot-sim">♻️ Reboot Simulator</button>
-          <button data-cmd="shutdown-sim" class="danger">⏻ Shutdown Simulator</button>
-        </div>
-      </div>
-    </footer>
   </div>
 
   <script src="/app.js"></script>

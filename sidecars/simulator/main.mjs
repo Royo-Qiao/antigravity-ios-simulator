@@ -558,9 +558,10 @@ app.page('/', () => readFileSync(join(__dirname, 'index.html'), 'utf-8'));
 app.api('/styles.css', () => new Response(readFileSync(join(__dirname, 'styles.css'), 'utf-8'), { contentType: 'text/css; charset=utf-8' }), 'GET');
 app.api('/app.js', () => new Response(readFileSync(join(__dirname, 'app.js'), 'utf-8'), { contentType: 'application/javascript; charset=utf-8' }), 'GET');
 
-app.api('/api/state', async () => {
+app.api('/api/state', async (data) => {
   const devices = await listSimulators();
-  const current = devices.find((d) => d.udid === activeUdid) || null;
+  const viewUdid = (data && data.udid) ? data.udid : activeUdid;
+  const current = devices.find((d) => d.udid === viewUdid) || null;
   let screenInfo = null;
   let apps = [];
   if (current && current.state === 'Booted') {
@@ -576,9 +577,9 @@ app.api('/api/state', async () => {
     } catch {}
   }
   return {
-    activeUdid,
-    orientation: orientations.get(activeUdid) || 1,
-    appearance: appearances.get(activeUdid) || 'light',
+    activeUdid: viewUdid,
+    orientation: orientations.get(viewUdid) || 1,
+    appearance: appearances.get(viewUdid) || 'light',
     simWindowHidden,
     devices,
     screenInfo,
@@ -779,6 +780,20 @@ app.api('/api/simctl', async (data) => {
     writeFileSync(filePath, buf);
     return { ok: true, path: filePath, bytes: buf.length };
   }
+  if (cmd === 'region_save') {
+    const raw = String(data.dataUrl || '');
+    const m = raw.match(/^data:image\/(png|jpeg);base64,(.+)$/);
+    if (!m) throw new Error('Invalid image dataUrl');
+    const ext = m[1] === 'jpeg' ? 'jpg' : 'png';
+    const buf = Buffer.from(m[2], 'base64');
+    const convId = data.conversationId || app.config.conversationId || '';
+    const appData = process.env.ANTIGRAVITY_SIDECAR_APP_DATA_DIR || join(homedir(), '.gemini', 'antigravity');
+    const dir = convId ? join(appData, 'brain', convId, 'scratch') : join(tmpdir(), 'agy-sim-shots');
+    mkdirSync(dir, { recursive: true });
+    const filePath = join(dir, `ios-sim-lasso-${Date.now()}.${ext}`);
+    writeFileSync(filePath, buf);
+    return { ok: true, path: filePath, bytes: buf.length };
+  }
   if (cmd === 'logs_start') {
     startLogTail(udid, data.filter || '');
     return { ok: true, filter: logStreamFilter };
@@ -823,6 +838,39 @@ app.api('/api/build-run', async (data) => {
 // ---------------------------------------------------------------------------
 function handleStreamingRoutes(req, res) {
   const url = new URL(req.url, 'http://127.0.0.1');
+
+  if (req.method === 'GET' && url.pathname.startsWith('/api/chrome-button/')) {
+    const udid = url.searchParams.get('udid') || activeUdid;
+    if (!udid) {
+      res.writeHead(404);
+      res.end('No active simulator');
+      return true;
+    }
+    const btnPart = url.pathname.slice('/api/chrome-button/'.length);
+    const pressed = url.searchParams.get('pressed') || 'false';
+    ensureSession(udid)
+      .then(async (sess) => {
+        const r = await fetch(`http://127.0.0.1:${sess.port}/chrome-button/${btnPart}?pressed=${encodeURIComponent(pressed)}`);
+        if (!r.ok) {
+          res.writeHead(404);
+          res.end('no button');
+          return;
+        }
+        const buf = Buffer.from(await r.arrayBuffer());
+        res.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'private, max-age=3600',
+        });
+        res.end(buf);
+      })
+      .catch(() => {
+        if (!res.headersSent) {
+          res.writeHead(500);
+          res.end('error');
+        }
+      });
+    return true;
+  }
 
   if (req.method === 'GET' && url.pathname === '/api/events') {
     res.writeHead(200, {
