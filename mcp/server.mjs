@@ -223,7 +223,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        device: { type: 'string', description: 'Simulator UDID or name substring (e.g. "iPhone 16 Pro" or "iPad Air")' },
+        device: { type: 'string', description: 'Simulator UDID or name substring (e.g. "Ink Familiar" or "iPad Air")' },
       },
       required: ['device'],
     },
@@ -317,7 +317,7 @@ const TOOLS = [
       properties: {
         device: { type: 'string' },
         action: { type: 'string', enum: ['launch', 'terminate', 'install', 'open_url', 'appearance', 'logs'], required: true },
-        bundleId: { type: 'string', description: 'App bundle ID for launch/terminate (e.g. com.example.MyApp).' },
+        bundleId: { type: 'string', description: 'App bundle ID for launch/terminate (e.g. com.apple.Preferences).' },
         appPath: { type: 'string', description: 'Path to .app bundle for install.' },
         url: { type: 'string', description: 'URL or custom scheme for open_url.' },
         appearance: { type: 'string', enum: ['light', 'dark'] },
@@ -521,17 +521,23 @@ async function callTool(name, args = {}) {
 
   if (name === 'ios_sim_screenshot') {
     const { udid, device } = await resolveUdid(args.device);
-    const { port } = await ensureHelper(udid);
+    const { port, orientation } = await ensureHelper(udid);
     const maxDim = args.maxDim !== undefined ? Number(args.maxDim) : 1400;
     const r = await fetch(`http://127.0.0.1:${port}/snapshot.jpg?quality=0.86&maxDim=${maxDim}`);
     if (!r.ok) throw new Error('Snapshot failed');
-    const buf = Buffer.from(await r.arrayBuffer());
+    let buf = Buffer.from(await r.arrayBuffer());
 
     const outDir = join(tmpdir(), 'agy-sim-shots');
     mkdirSync(outDir, { recursive: true });
     const outPath = args.outputPath || join(outDir, `sim-${Date.now()}.jpg`);
     mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, buf);
+
+    const deg = orientation === 4 ? 90 : orientation === 2 ? 180 : orientation === 3 ? 270 : 0;
+    if (deg > 0) {
+      await execFileAsync('/usr/bin/sips', ['-r', String(deg), outPath]).catch(() => {});
+      try { buf = readFileSync(outPath); } catch {}
+    }
 
     return {
       content: [

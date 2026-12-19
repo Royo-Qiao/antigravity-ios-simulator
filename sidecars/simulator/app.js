@@ -13,6 +13,11 @@
   const forcedTheme = searchParams.get('theme');
   const demoState = searchParams.get('demo') || '';
   const forcedUdid = searchParams.get('udid') || '';
+  const sidecarConversationId = (() => {
+    const inj = window.__ANTIGRAVITY_SIDECAR_CONFIG__;
+    if (inj && typeof inj.conversationId === 'string') return inj.conversationId;
+    return searchParams.get('conversationId') || '';
+  })();
 
   const sidecarToken = (() => {
     const inj = window.__ANTIGRAVITY_SIDECAR_CONFIG__;
@@ -792,7 +797,7 @@
       const dataUrl = cropPhysicalRectToDataUrl(rectPct, 0.008);
       let savedPath = '';
       if (dataUrl) {
-        const res = await apiPost('/api/simctl', { cmd: 'region_save', dataUrl });
+        const res = await apiPost('/api/simctl', { cmd: 'region_save', dataUrl, conversationId: sidecarConversationId });
         savedPath = res.path || '';
       }
 
@@ -854,8 +859,20 @@
       apiPost('/api/input', { type: 'pinch', data: { phase: 'begin', x1: p.x, y1: p.y, x2: m.x, y2: m.y } }).catch(() => {});
     } else {
       activeEdge = 0;
-      if (p.y >= 0.96) activeEdge = 3;
-      else if (p.y <= 0.03) activeEdge = 2;
+      const o = state.orientation;
+      if (o === 4) {
+        if (p.x >= 0.94) activeEdge = 4;
+        else if (p.x <= 0.04) activeEdge = 1;
+      } else if (o === 3) {
+        if (p.x <= 0.06) activeEdge = 1;
+        else if (p.x >= 0.96) activeEdge = 4;
+      } else if (o === 2) {
+        if (p.y <= 0.06) activeEdge = 2;
+        else if (p.y >= 0.96) activeEdge = 3;
+      } else {
+        if (p.y >= 0.94) activeEdge = 3;
+        else if (p.y <= 0.03) activeEdge = 2;
+      }
       showFingers(p);
       apiPost('/api/input', {
         type: 'touch',
@@ -1300,7 +1317,7 @@
     try {
       const dataUrl = cropPhysicalRectToDataUrl(pct, 0.018);
       if (dataUrl) {
-        const saved = await apiPost('/api/simctl', { cmd: 'region_save', dataUrl });
+        const saved = await apiPost('/api/simctl', { cmd: 'region_save', dataUrl, conversationId: sidecarConversationId });
         if (saved.path) cropPart = ` — crop: ${saved.path}`;
       }
     } catch {}
@@ -1368,7 +1385,7 @@
   el.btnShotAi.onclick = async () => {
     fireShutterFlash();
     try {
-      const res = await apiPost('/api/simctl', { cmd: 'screenshot_save' });
+      const res = await apiPost('/api/simctl', { cmd: 'screenshot_save', conversationId: sidecarConversationId });
       await sc.agent.sendMessage(`iOS Simulator snapshot: ${res.path}`);
       whisper('Full frame → Chat', { kind: 'ai' });
     } catch (err) {

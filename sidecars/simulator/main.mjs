@@ -575,6 +575,8 @@ app.api('/api/state', async (data) => {
       await detectOrientationFromAX(current.udid);
       apps = await listInstalledUserApps(current.udid);
     } catch {}
+  } else if (current) {
+    orientations.delete(current.udid);
   }
   return {
     activeUdid: viewUdid,
@@ -623,9 +625,11 @@ app.api('/api/device-power', async (data) => {
     await ensureSession(udid);
   } else if (action === 'shutdown') {
     destroySession(udid);
+    orientations.delete(udid);
     await execFileAsync(XCRUN, ['simctl', 'shutdown', udid]);
   } else if (action === 'reboot') {
     destroySession(udid);
+    orientations.delete(udid);
     await execFileAsync(XCRUN, ['simctl', 'shutdown', udid]).catch(() => {});
     await sleep(500);
     await execFileAsync(XCRUN, ['simctl', 'boot', udid]);
@@ -778,7 +782,12 @@ app.api('/api/simctl', async (data) => {
     mkdirSync(dir, { recursive: true });
     const filePath = join(dir, `ios-sim-${Date.now()}.jpg`);
     writeFileSync(filePath, buf);
-    return { ok: true, path: filePath, bytes: buf.length };
+    const orient = orientations.get(udid) || 1;
+    const deg = orient === 4 ? 90 : orient === 2 ? 180 : orient === 3 ? 270 : 0;
+    if (deg > 0) {
+      await execFileAsync('/usr/bin/sips', ['-r', String(deg), filePath]).catch(() => {});
+    }
+    return { ok: true, path: filePath, bytes: buf.length, rotatedDegrees: deg };
   }
   if (cmd === 'region_save') {
     const raw = String(data.dataUrl || '');
