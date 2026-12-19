@@ -234,6 +234,10 @@ body {
   opacity: 0.92;
   animation: spinSpectral 2.6s linear infinite;
 }
+.horizon-capsule[data-state="recording"] {
+  border-color: rgba(248, 113, 113, 0.55);
+  box-shadow: var(--specular-top), 0 0 22px rgba(248, 113, 113, 0.22), var(--shadow-float);
+}
 @keyframes spinSpectral {
   to {
     --agy-angle: 360deg;
@@ -309,6 +313,15 @@ body {
   background: var(--agy-iris);
   box-shadow: 0 0 10px rgba(161, 114, 248, 0.95);
 }
+.status-dot.recording {
+  background: var(--agy-danger);
+  box-shadow: 0 0 9px rgba(248, 113, 113, 0.95);
+  animation: recBlink 1.15s ease-in-out infinite;
+}
+@keyframes recBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
 
 .status-word {
   font-family: var(--font-mono);
@@ -326,6 +339,9 @@ body {
 }
 .status-word.ai {
   color: var(--agy-iris);
+}
+.status-word.recording {
+  color: var(--agy-danger);
 }
 
 .chevron-svg {
@@ -1185,7 +1201,8 @@ body {
   align-items: center;
   gap: 6px;
 }
-.magnetic-dock[data-mode="input"] .dock-resting {
+.magnetic-dock[data-mode="input"] .dock-resting,
+.magnetic-dock[data-mode="capture"] .dock-resting {
   display: none;
 }
 
@@ -1231,6 +1248,33 @@ body {
 .dock-btn.active {
   background: var(--active-fill);
   color: var(--ink);
+}
+
+/* Record Button (Idle Concentric Target <-> Breathing Stop Square) */
+.record-btn .rec-core-stop {
+  display: none;
+}
+.record-btn .rec-core-dot {
+  transition: fill 0.16s ease, transform 0.16s ease;
+  transform-origin: center;
+}
+.record-btn:hover .rec-core-dot {
+  fill: var(--agy-danger);
+}
+.record-btn.recording {
+  color: var(--agy-danger);
+  background: rgba(248, 113, 113, 0.16);
+  animation: recPulseBg 1.6s ease-in-out infinite;
+}
+.record-btn.recording .rec-core-dot {
+  display: none;
+}
+.record-btn.recording .rec-core-stop {
+  display: block;
+}
+@keyframes recPulseBg {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.25); }
+  50% { box-shadow: 0 0 12px 1px rgba(248, 113, 113, 0.35); }
 }
 
 .btn-dot {
@@ -1318,17 +1362,48 @@ body {
   animation: spinSpectral 2.4s linear infinite;
 }
 
-/* Inline Morphed Input Bar */
-.dock-input-bar {
+/* Inline Morphed Input Bar & Capture -> Chat Bar */
+.dock-input-bar,
+.dock-capture-bar {
   display: none;
   align-items: center;
   gap: 6px;
-  width: min(334px, calc(100vw - 38px));
+  width: min(352px, calc(100vw - 34px));
   padding: 0 2px 0 4px;
   animation: morphExpand 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .magnetic-dock[data-mode="input"] .dock-input-bar {
   display: inline-flex;
+}
+.magnetic-dock[data-mode="capture"] .dock-capture-bar {
+  display: inline-flex;
+}
+
+.capture-badge {
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  background: rgba(66, 133, 244, 0.16);
+  border: 1px solid rgba(66, 133, 244, 0.38);
+  color: var(--ink);
+  flex-shrink: 0;
+}
+.capture-badge.video {
+  background: rgba(248, 113, 113, 0.16);
+  border-color: rgba(248, 113, 113, 0.42);
+  color: var(--agy-danger);
+}
+.capture-badge.lasso {
+  background: rgba(161, 114, 248, 0.18);
+  border-color: rgba(161, 114, 248, 0.45);
+  color: var(--agy-iris);
 }
 @keyframes morphExpand {
   from {

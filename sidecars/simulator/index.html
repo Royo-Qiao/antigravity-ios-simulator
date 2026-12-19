@@ -244,10 +244,10 @@
                 </svg>
               </button>
 
-              <button id="btn-theme" class="dock-btn" type="button" data-tip="Light / Dark iOS" aria-label="Appearance">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55">
-                  <circle cx="10" cy="10" r="5.9" />
-                  <path d="M10 4.1a5.9 5.9 0 0 1 0 11.8Z" fill="currentColor" stroke="none" />
+              <button id="btn-type" class="dock-btn" type="button" data-tip="Type Text / 中文 / URL" aria-label="Text Input">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2.75" y="5" width="14.5" height="10" rx="2.3" />
+                  <path d="M6 8.25h.01M10 8.25h.01M14 8.25h.01M7 11.75h6" />
                 </svg>
               </button>
             </div>
@@ -274,12 +274,13 @@
               </svg>
             </button>
 
-            <!-- Right Chamber: AI Bridge & Studio -->
+            <!-- Right Chamber: Capture & Studio -> Agent Chat -->
             <div class="dock-chamber">
-              <button id="btn-type" class="dock-btn" type="button" data-tip="Type Text / 中文 / URL" aria-label="Text Input">
+              <button id="btn-record" class="dock-btn record-btn" type="button" data-tip="Record Video → Chat" aria-label="Record Screen Video to Chat">
                 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2.75" y="5" width="14.5" height="10" rx="2.3" />
-                  <path d="M6 8.25h.01M10 8.25h.01M14 8.25h.01M7 11.75h6" />
+                  <circle cx="10" cy="10" r="6.1" />
+                  <circle class="rec-core-dot" cx="10" cy="10" r="2.75" fill="currentColor" stroke="none" />
+                  <rect class="rec-core-stop" x="7.35" y="7.35" width="5.3" height="5.3" rx="1.25" fill="currentColor" stroke="none" />
                 </svg>
               </button>
 
@@ -326,6 +327,9 @@
                     <span>Lock Screen</span>
                     <kbd>⌃⌘Q</kbd>
                   </button>
+                  <button type="button" data-cmd="toggle-appearance">
+                    <span>Light / Dark Appearance</span>
+                  </button>
                   <button type="button" data-cmd="clean-status">
                     <span>9:41 Clean Status Bar</span>
                     <span class="status-pill-mini">9:41</span>
@@ -365,6 +369,29 @@
               </svg>
             </button>
             <button id="type-close" class="morphed-action" type="button" title="Collapse (Esc)">
+              <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round">
+                <path d="M3.75 3.75l6.5 6.5M10.25 3.75l-6.5 6.5" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Inline Morphed Capture -> Main Chat Prompt State (Video / Frame / Lasso) -->
+          <div class="dock-capture-bar">
+            <span id="capture-badge" class="capture-badge">VIDEO</span>
+            <input
+              id="capture-prompt"
+              type="text"
+              class="morphed-input"
+              placeholder="输入修改需求，回车发至主对话…"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button id="capture-send" class="morphed-action send" type="button" title="Send to Main Chat (Enter)">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3.5 8h9M8.75 4.25L12.5 8l-3.75 3.75" />
+              </svg>
+            </button>
+            <button id="capture-close" class="morphed-action" type="button" title="Collapse (Esc)">
               <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round">
                 <path d="M3.75 3.75l6.5 6.5M10.25 3.75l-6.5 6.5" />
               </svg>

@@ -1,13 +1,13 @@
 # Antigravity iOS Simulator
 
-**Interactive live iOS & iPadOS Simulator directly inside Google Antigravity's right-hand sidebar (Auxiliary Pane) — featuring a Zero-G Optical Workbench UI, authentic Apple `DeviceKit` hardware bezels, `⌘ + Drag` Spatial Lasso-to-Chat, 60 FPS zero-copy streaming, shared human & AI touch co-presence, one-click Xcode Build & Run, and a zero-dependency MCP Server.**
+**Interactive live iOS & iPadOS Simulator directly inside Google Antigravity's right-hand sidebar (Auxiliary Pane) — featuring a Zero-G Optical Workbench UI, authentic Apple `DeviceKit` hardware bezels, one-click Bug Video Recording & `⌘ + Drag` Spatial Lasso-to-Chat, 60 FPS zero-copy streaming, shared human & AI touch co-presence, one-click Xcode Build & Run, and a zero-dependency MCP Server.**
 
 [![CI](https://github.com/Royo-Qiao/antigravity-ios-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/Royo-Qiao/antigravity-ios-simulator/actions/workflows/ci.yml)
 [![Platform: macOS Apple Silicon](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple)](https://github.com/Royo-Qiao/antigravity-ios-simulator)
 [![Antigravity Plugin](https://img.shields.io/badge/Google%20Antigravity-Sidecar%20%2B%20MCP-0A84FF)](https://github.com/Royo-Qiao/antigravity-ios-simulator)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-30D158)](./LICENSE)
 
-> **中文简介**：为 **Google Antigravity** 打造的原生右侧栏可交互 **iOS / iPadOS 模拟器插件（Sidecar + MCP + Skill）**。独创 **Zero-G 光学工作台 UI**：原生 Apple `DeviceKit` 硬件边框与物理按键、`⌘ + 拖拽` 框选任意区域连同 SwiftUI 无障碍节点一键发送给 AI、形态自适应磁吸底栏（内联展开中文/Emoji/URL 输入）、60 FPS 零拷贝实时画面、AI 触控光谱波纹与空间轨迹记忆，以及一键编译运行 Xcode 工程。
+> **中文简介**：为 **Google Antigravity** 打造的原生右侧栏可交互 **iOS / iPadOS 模拟器插件（Sidecar + MCP + Skill）**。独创 **Zero-G 光学工作台 UI**：原生 Apple `DeviceKit` 硬件边框与物理按键、**一键录制 60FPS H.264 Bug 视频 / 快门截图 / `⌘ + 拖拽` 空间套索直传主对话**（附带需求让 Agent 直接读视频/改代码）、形态自适应磁吸底栏（内联展开中文/Emoji/URL 输入）、AI 触控光谱波纹与空间轨迹记忆，以及一键编译运行 Xcode 工程。
 
 ---
 
@@ -26,6 +26,7 @@ Claude Desktop shipped an interactive iOS Simulator side pane, while Google Anti
 | Live 60 FPS zero-copy `IOSurface` stream | ✅ `<20ms` first paint | ✅ | ✅ |
 | Authentic Apple `DeviceKit` bezel + tactile edge buttons | ✅ + Pure Glass Slab toggle | ✅ | ❌ |
 | Adaptive Dark & Light IDE theme (`Google Sans Flex`) | ✅ Syncs with Antigravity | ❌ Dark only | ✅ |
+| **`⏺` Bug Video Recording → Main Chat** | ✅ H.264 MP4 staged to Chat | CLI only | ❌ |
 | **`⌘ + Drag` Spatial Lasso → Cropped Image + AX to Chat** | ✅ Region crop + SwiftUI nodes | ❌ | ❌ |
 | **Spatial AI Lens (Live SwiftUI X-Ray Blueprints)** | ✅ Click or Lasso → Send to Chat | Basic inspect | ❌ |
 | Shared Human & AI co-presence + Ghost Breadcrumbs | ✅ Spectral aura + touch memory | ❌ | ✅ |
@@ -119,7 +120,8 @@ Bundles a zero-dependency stdio MCP server (`ios-simulator`) with 9 tools:
 ### 4. Signature Zero-G Optical Workbench & Spatial AI Co-Pilot
 - **The Horizon Capsule**: Unified top floating glass instrument combining device/runtime matrix switching, 1-click app launch/terminate, Apple `DeviceKit` Bezel vs. Pure Glass Slab toggle, and one-click Xcode workspace **Build & Run (`▶`)** with a 4-tone Antigravity spectral progress ring.
 - **`⌘ + Drag` Spatial Lasso → Chat**: Hold `⌘` anytime (or activate the center **Spatial Lens Jewel `✦`**) and drag across any broken UI region on the live simulator — crops the upright Retina sub-image, extracts overlapping SwiftUI/UIKit accessibility nodes, and sends both directly into your Antigravity chat in one wordless gesture.
-- **The Morphing Magnetic Dock**: Symmetric 3-chamber glass dock (`Home · Rotate · Appearance  [ ✦ Spatial Lens ]  Input · Shutter · Studio`) that **morphs inline** into a sleek Chinese/CJK/Emoji & Deep-Link input capsule without covering the device display.
+- **Bug Video Recording & Frame → Main Chat (`⏺` / `📸`)**: Click **Record** to capture hardware-accelerated H.264 `.mp4` screen video while reproducing an interaction bug; click again to finalize and stage the video (or full-frame snapshot) directly into your Antigravity main conversation composer so you can describe your fix and let the Agent inspect the video multimodal-natively.
+- **The Morphing Magnetic Dock**: Symmetric 3-chamber glass dock (`Home · Rotate · Input  [ ✦ Spatial Lens ]  Record · Frame · Studio`) that **morphs inline** into either a Chinese/CJK/Emoji/Deep-Link input bar or a Capture-to-Chat prompt bar without covering the device display.
 - **Studio Drawer & Live `os_log` HUD**: One-click `9:41` clean status bar override, live process-filtered `os_log` stream (`⌘L`), deep-link launcher (`⌘U`), and standalone `Simulator.app` window hider.
 
 ---

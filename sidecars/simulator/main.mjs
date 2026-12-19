@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
@@ -27,6 +27,7 @@ let simWindowHidden = false;
 let activeBuildProc = null;
 let logStreamProc = null;
 let logStreamFilter = '';
+let activeRecording = null; // { udid, proc, filePath, startedAt, maxTimer, exitPromise }
 
 const sseClients = new Set();
 
@@ -550,6 +551,113 @@ function stopLogTail() {
 }
 
 // ---------------------------------------------------------------------------
+// Hardware H.264 Screen Video Recorder (xcrun simctl io recordVideo)
+// ---------------------------------------------------------------------------
+function resolveCaptureDir(convId) {
+  const effectiveConv = convId || app.config.conversationId || '';
+  const appData = process.env.ANTIGRAVITY_SIDECAR_APP_DATA_DIR || join(homedir(), '.gemini', 'antigravity');
+  const dir = effectiveConv ? join(appData, 'brain', effectiveConv, 'scratch') : join(tmpdir(), 'agy-sim-shots');
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+async function startVideoRecording(udid, convId = '') {
+  if (activeRecording) {
+    await stopVideoRecording().catch(() => {});
+  }
+  const dir = resolveCaptureDir(convId);
+  const filePath = join(dir, `ios-sim-rec-${Date.now()}.mp4`);
+  const proc = spawn(XCRUN, ['simctl', 'io', udid, 'recordVideo', '--codec=h264', '--force', filePath], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  let startedResolved = false;
+  let resolveStarted;
+  let rejectStarted;
+  const startedPromise = new Promise((res, rej) => {
+    resolveStarted = res;
+    rejectStarted = rej;
+  });
+
+  let stderrBuf = '';
+  const onOutput = (chunk) => {
+    const s = String(chunk);
+    stderrBuf += s;
+    if (!startedResolved && /Recording started/i.test(stderrBuf)) {
+      startedResolved = true;
+      resolveStarted();
+    }
+  };
+  proc.stdout.on('data', onOutput);
+  proc.stderr.on('data', onOutput);
+
+  const exitPromise = new Promise((resolveExit) => {
+    proc.on('close', (code) => {
+      if (!startedResolved) {
+        startedResolved = true;
+        rejectStarted(new Error(stderrBuf.trim() || `recordVideo exited (${code})`));
+      }
+      resolveExit(code);
+    });
+    proc.on('error', (err) => {
+      if (!startedResolved) {
+        startedResolved = true;
+        rejectStarted(err);
+      }
+      resolveExit(1);
+    });
+  });
+
+  const startFallback = setTimeout(() => {
+    if (!startedResolved && proc.exitCode === null) {
+      startedResolved = true;
+      resolveStarted();
+    }
+  }, 900);
+
+  try {
+    await startedPromise;
+  } finally {
+    clearTimeout(startFallback);
+  }
+
+  const startedAt = Date.now();
+  const maxTimer = setTimeout(() => {
+    stopVideoRecording({ auto: true }).catch(() => {});
+  }, 120_000);
+
+  activeRecording = { udid, proc, filePath, startedAt, maxTimer, exitPromise };
+  return { ok: true, recording: true, startedAt, path: filePath };
+}
+
+async function stopVideoRecording({ auto = false } = {}) {
+  const rec = activeRecording;
+  if (!rec) throw new Error('No active screen recording');
+  activeRecording = null;
+  clearTimeout(rec.maxTimer);
+
+  // CRITICAL: simctl io recordVideo requires SIGINT (not SIGTERM) to flush the MP4 moov trailer!
+  if (rec.proc.exitCode === null) {
+    try { rec.proc.kill('SIGINT'); } catch {}
+  }
+  await Promise.race([rec.exitPromise, sleep(6000)]);
+  if (rec.proc.exitCode === null) {
+    try { rec.proc.kill('SIGKILL'); } catch {}
+  }
+
+  const durationSec = Math.max(0.5, Number(((Date.now() - rec.startedAt) / 1000).toFixed(1)));
+  let bytes = 0;
+  try { bytes = statSync(rec.filePath).size; } catch {}
+  if (!bytes) throw new Error('Recorded video file is empty');
+
+  const result = { ok: true, recording: false, path: rec.filePath, bytes, durationSec, auto };
+  if (auto) {
+    broadcastSSE('record_stopped', result);
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
 // SidecarApp HTTP Routes
 // ---------------------------------------------------------------------------
 const app = new SidecarApp();
@@ -583,6 +691,9 @@ app.api('/api/state', async (data) => {
     orientation: orientations.get(viewUdid) || 1,
     appearance: appearances.get(viewUdid) || 'light',
     simWindowHidden,
+    recording: activeRecording && activeRecording.udid === viewUdid
+      ? { startedAt: activeRecording.startedAt }
+      : null,
     devices,
     screenInfo,
     apps,
@@ -624,10 +735,12 @@ app.api('/api/device-power', async (data) => {
     await execFileAsync(XCRUN, ['simctl', 'boot', udid]).catch(() => {});
     await ensureSession(udid);
   } else if (action === 'shutdown') {
+    if (activeRecording?.udid === udid) await stopVideoRecording().catch(() => {});
     destroySession(udid);
     orientations.delete(udid);
     await execFileAsync(XCRUN, ['simctl', 'shutdown', udid]);
   } else if (action === 'reboot') {
+    if (activeRecording?.udid === udid) await stopVideoRecording().catch(() => {});
     destroySession(udid);
     orientations.delete(udid);
     await execFileAsync(XCRUN, ['simctl', 'shutdown', udid]).catch(() => {});
@@ -776,10 +889,7 @@ app.api('/api/simctl', async (data) => {
     const r = await fetch(`http://127.0.0.1:${sess.port}/snapshot.jpg?quality=0.92&maxDim=0`);
     if (!r.ok) throw new Error('Snapshot failed');
     const buf = Buffer.from(await r.arrayBuffer());
-    const convId = data.conversationId || app.config.conversationId || '';
-    const appData = process.env.ANTIGRAVITY_SIDECAR_APP_DATA_DIR || join(homedir(), '.gemini', 'antigravity');
-    const dir = convId ? join(appData, 'brain', convId, 'scratch') : join(tmpdir(), 'agy-sim-shots');
-    mkdirSync(dir, { recursive: true });
+    const dir = resolveCaptureDir(data.conversationId);
     const filePath = join(dir, `ios-sim-${Date.now()}.jpg`);
     writeFileSync(filePath, buf);
     const orient = orientations.get(udid) || 1;
@@ -795,13 +905,16 @@ app.api('/api/simctl', async (data) => {
     if (!m) throw new Error('Invalid image dataUrl');
     const ext = m[1] === 'jpeg' ? 'jpg' : 'png';
     const buf = Buffer.from(m[2], 'base64');
-    const convId = data.conversationId || app.config.conversationId || '';
-    const appData = process.env.ANTIGRAVITY_SIDECAR_APP_DATA_DIR || join(homedir(), '.gemini', 'antigravity');
-    const dir = convId ? join(appData, 'brain', convId, 'scratch') : join(tmpdir(), 'agy-sim-shots');
-    mkdirSync(dir, { recursive: true });
+    const dir = resolveCaptureDir(data.conversationId);
     const filePath = join(dir, `ios-sim-lasso-${Date.now()}.${ext}`);
     writeFileSync(filePath, buf);
     return { ok: true, path: filePath, bytes: buf.length };
+  }
+  if (cmd === 'record_start') {
+    return startVideoRecording(udid, data.conversationId || '');
+  }
+  if (cmd === 'record_stop') {
+    return stopVideoRecording();
   }
   if (cmd === 'logs_start') {
     startLogTail(udid, data.filter || '');
@@ -1051,6 +1164,9 @@ listSimulators()
 
 function shutdownAll() {
   stopLogTail();
+  if (activeRecording?.proc && activeRecording.proc.exitCode === null) {
+    try { activeRecording.proc.kill('SIGINT'); } catch {}
+  }
   for (const udid of [...sessions.keys()]) destroySession(udid);
   try { unlinkSync(BRIDGE_FILE); } catch {}
   process.exit(0);

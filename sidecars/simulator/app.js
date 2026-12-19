@@ -1,10 +1,16 @@
 (() => {
   const sc = window.sidecar || {
+    conversationId: '',
     fetch: (url, opts) => fetch(url, opts),
     getWorkspaceUris: async () => [],
     onWorkspaceChange: () => () => {},
     agent: { sendMessage: async () => {} },
-    ui: { setTabTitle: () => {} },
+    ui: {
+      setTabTitle: () => {},
+      addArtifactComment: () => {},
+      removeArtifactComment: () => {},
+      onArtifactCommentRemoved: () => () => {},
+    },
   };
 
   const rawSearch = window.__ANTIGRAVITY_SIDECAR_SEARCH__ || window.location.search || '';
@@ -14,6 +20,9 @@
   const demoState = searchParams.get('demo') || '';
   const forcedUdid = searchParams.get('udid') || '';
   const sidecarConversationId = (() => {
+    if (window.sidecar && typeof window.sidecar.conversationId === 'string' && window.sidecar.conversationId) {
+      return window.sidecar.conversationId;
+    }
     const inj = window.__ANTIGRAVITY_SIDECAR_CONFIG__;
     if (inj && typeof inj.conversationId === 'string') return inj.conversationId;
     return searchParams.get('conversationId') || '';
@@ -105,6 +114,9 @@
     cmdHeld: false,
     building: false,
     aiActive: false,
+    recording: false,
+    recordStartedAt: 0,
+    pendingCapture: null, // { id, kind, badge, path, baseMessage, selection }
     inputMode: 'text', // 'text' | 'url'
     axItems: [],
     axRootFrame: { width: 820, height: 1180 },
@@ -179,9 +191,9 @@
     magneticDock: $('magnetic-dock'),
     btnHome: $('btn-home'),
     btnRotate: $('btn-rotate'),
-    btnTheme: $('btn-theme'),
     btnInspect: $('btn-inspect'),
     btnType: $('btn-type'),
+    btnRecord: $('btn-record'),
     btnShotAi: $('btn-shot-ai'),
     btnMore: $('btn-more'),
     moreMenu: $('more-menu'),
@@ -191,6 +203,10 @@
     typeInput: $('type-input'),
     typeSend: $('type-send'),
     typeClose: $('type-close'),
+    captureBadge: $('capture-badge'),
+    capturePrompt: $('capture-prompt'),
+    captureSend: $('capture-send'),
+    captureClose: $('capture-close'),
   };
 
   // ---------------------------------------------------------------------------
@@ -198,9 +214,19 @@
   // ---------------------------------------------------------------------------
   let whisperTimer = null;
   let aiPulseTimer = null;
+  let recordTickTimer = null;
+
+  function formatDurationClock(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const m = String(Math.floor(totalSec / 60)).padStart(2, '0');
+    const s = String(totalSec % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
 
   function syncHorizonAura() {
-    if (state.building) {
+    if (state.recording) {
+      el.horizonCapsule.dataset.state = 'recording';
+    } else if (state.building) {
       el.horizonCapsule.dataset.state = 'building';
     } else if (state.aiActive) {
       el.horizonCapsule.dataset.state = 'ai';
@@ -210,6 +236,8 @@
       el.horizonCapsule.dataset.state = 'idle';
     }
     el.btnInspect.classList.toggle('active', state.inspectMode || state.cmdHeld);
+    el.btnRecord.classList.toggle('recording', state.recording);
+    el.btnRecord.dataset.tip = state.recording ? 'Stop & Stage to Chat' : 'Record Video → Chat';
     el.surface.classList.toggle('lasso-armed', state.inspectMode || state.cmdHeld);
   }
 
@@ -244,10 +272,15 @@
   function updateStatusBadge() {
     const cur = state.devices.find((d) => d.udid === state.activeUdid);
     const booted = cur?.state === 'Booted';
-    if (state.aiActive) return;
-    el.statusDot.className = `status-dot ${booted ? 'online' : 'offline'}`;
-    el.statusWord.className = `status-word ${booted ? '' : 'offline'}`;
-    el.statusWord.textContent = booted ? 'LIVE' : 'OFF';
+    if (state.recording) {
+      el.statusDot.className = 'status-dot recording';
+      el.statusWord.className = 'status-word recording';
+      el.statusWord.textContent = `REC ${formatDurationClock(Date.now() - state.recordStartedAt)}`;
+    } else if (!state.aiActive) {
+      el.statusDot.className = `status-dot ${booted ? 'online' : 'offline'}`;
+      el.statusWord.className = `status-word ${booted ? '' : 'offline'}`;
+      el.statusWord.textContent = booted ? 'LIVE' : 'OFF';
+    }
 
     // Sync hardware silhouette (iPhone vs iPad) + orientation rotation
     const isPhone = cur?.family === 'iPhone';
@@ -256,6 +289,17 @@
       : '<rect x="2.75" y="1.75" width="10.5" height="12.5" rx="2.1"/><line x1="6.75" y1="12.15" x2="9.25" y2="12.15"/>';
     const isLand = state.orientation === 3 || state.orientation === 4;
     el.deviceGlyph.classList.toggle('landscape', isLand);
+  }
+
+  function setRecordingUi(recording, startedAt = Date.now()) {
+    clearInterval(recordTickTimer);
+    state.recording = recording;
+    state.recordStartedAt = recording ? startedAt : 0;
+    syncHorizonAura();
+    updateStatusBadge();
+    if (recording && !isSnapshotPreview) {
+      recordTickTimer = setInterval(updateStatusBadge, 500);
+    }
   }
 
   function fireShutterFlash() {
@@ -626,6 +670,11 @@
     state.appearance = data.appearance || 'light';
     state.simWindowHidden = Boolean(data.simWindowHidden);
     state.fps = data.screenInfo?.fps || 0;
+    if (data.recording?.startedAt && !state.recording) {
+      setRecordingUi(true, data.recording.startedAt);
+    } else if (!data.recording && state.recording && !demoState) {
+      setRecordingUi(false);
+    }
     el.menuSimWin.querySelector('span').textContent = state.simWindowHidden
       ? 'Show Simulator.app'
       : 'Hide Simulator.app';
@@ -829,8 +878,14 @@
         summaryNodes ? `elements: ${summaryNodes}` : '',
       ].filter(Boolean);
 
-      await sc.agent.sendMessage(parts.join(' — '));
-      whisper(`Region + ${hits.length} element${hits.length === 1 ? '' : 's'} → Chat`, { kind: 'ai', ms: 2400 });
+      stageCaptureToChat({
+        kind: 'lasso',
+        badge: `LASSO ${approxW}×${approxH}`,
+        path: savedPath,
+        baseMessage: parts.join(' — '),
+        selection: summaryNodes || `${approxW}×${approxH}pt`,
+        whisperLabel: `Region + ${hits.length} view${hits.length === 1 ? '' : 's'} staged → Chat`,
+      });
     } catch (err) {
       whisper(err.message, { kind: 'error', ms: 3200 });
     }
@@ -1065,6 +1120,8 @@
     if (e.key === 'Escape') {
       if (el.magneticDock.dataset.mode === 'input') {
         closeInlineInput();
+      } else if (el.magneticDock.dataset.mode === 'capture') {
+        closeCaptureComposer();
       } else if (state.inspectMode) {
         toggleSpatialLens(false);
       }
@@ -1321,22 +1378,25 @@
     if (!state.selectedAx) return;
     fireShutterFlash();
     const { item, pct } = state.selectedAx;
-    let cropPart = '';
+    let savedPath = '';
     try {
       const dataUrl = cropPhysicalRectToDataUrl(pct, 0.018);
       if (dataUrl) {
         const saved = await apiPost('/api/simctl', { cmd: 'region_save', dataUrl, conversationId: sidecarConversationId });
-        if (saved.path) cropPart = ` — crop: ${saved.path}`;
+        savedPath = saved.path || '';
       }
     } catch {}
+    const cropPart = savedPath ? ` — crop: ${savedPath}` : '';
     const msg = `[iOS Simulator Element] role=${item.role}, label=${JSON.stringify(item.label)}, id=${JSON.stringify(item.identifier)}, frame=(${Math.round(item.frame.x)}, ${Math.round(item.frame.y)}, ${Math.round(item.frame.width)}x${Math.round(item.frame.height)}pt)${cropPart}`;
-    try {
-      await sc.agent.sendMessage(msg);
-      whisper('Element + crop → Chat', { kind: 'ai' });
-    } catch {
-      navigator.clipboard?.writeText(msg);
-      whisper('Copied to clipboard');
-    }
+    el.axCard.classList.add('hidden');
+    stageCaptureToChat({
+      kind: 'lasso',
+      badge: (item.role || 'VIEW').replace(/^AX/, '').toUpperCase().slice(0, 10),
+      path: savedPath,
+      baseMessage: msg,
+      selection: `${item.role} ${item.label || item.identifier || ''}`.trim(),
+      whisperLabel: 'Element staged → Chat',
+    });
   };
 
   function toggleSpatialLens(force) {
@@ -1390,22 +1450,168 @@
     apiPost('/api/input', { type: 'button', data: { button: isDouble ? 'app_switcher' : 'home' } });
   };
 
-  el.btnShotAi.onclick = async () => {
+  // ---------------------------------------------------------------------------
+  // Stage & Send Capture (Video / Snapshot / Spatial Lasso) -> Main Chat
+  // ---------------------------------------------------------------------------
+  function stageCaptureToChat({ kind, badge, path, baseMessage, selection = '', immediate = false, whisperLabel = '' }) {
+    const curDev = state.devices.find((d) => d.udid === state.activeUdid);
+    const devTitle = curDev ? curDev.name : 'iOS Simulator';
+
+    if (path) {
+      navigator.clipboard?.writeText(path).catch(() => {});
+    }
+
+    if (immediate) {
+      sc.agent.sendMessage(baseMessage).catch(() => {});
+      whisper(whisperLabel || 'Sent to Chat', { kind: 'ai' });
+      return;
+    }
+
+    // Remove previous unsent staged comment if replacing with a fresh capture
+    if (state.pendingCapture?.id) {
+      try { sc.ui?.removeArtifactComment?.(state.pendingCapture.id); } catch {}
+    }
+
+    const id = `ios-sim-${Date.now()}`;
+    state.pendingCapture = { id, kind, badge, path, baseMessage, selection };
+
+    // 1. Stage pending attachment chip directly into Antigravity's main chat composer
+    if (path) {
+      try {
+        sc.ui?.addArtifactComment?.({
+          id,
+          uri: `file://${path}`,
+          comment: baseMessage,
+          selection: selection || `${devTitle} (${badge})`,
+          pageTitle: `${devTitle} · ${badge}`,
+          sidecarViewLink: 'sidecar://ios-simulator/simulator/',
+          ...(sidecarConversationId ? { fallbackConversationId: sidecarConversationId } : {}),
+        });
+      } catch {}
+    }
+
+    // 2. Morph bottom dock inline so developer can type bug prompt & press Enter (or type in left main chat)
+    el.captureBadge.textContent = badge;
+    el.captureBadge.className = `capture-badge ${kind === 'video' ? 'video' : kind === 'lasso' ? 'lasso' : ''}`;
+    el.capturePrompt.value = '';
+    el.magneticDock.dataset.mode = 'capture';
+    whisper(whisperLabel || 'Staged to Chat · Type prompt or press Enter', { kind: 'ai', ms: 3000 });
+    setTimeout(() => el.capturePrompt.focus(), 20);
+  }
+
+  function closeCaptureComposer() {
+    el.magneticDock.dataset.mode = 'resting';
+    el.capturePrompt.value = '';
+    el.stage.focus();
+  }
+
+  async function submitCaptureComposer() {
+    const cap = state.pendingCapture;
+    if (!cap) {
+      closeCaptureComposer();
+      return;
+    }
+    const prompt = el.capturePrompt.value.trim();
+    state.pendingCapture = null;
+    try { sc.ui?.removeArtifactComment?.(cap.id); } catch {}
+    closeCaptureComposer();
+
+    const msg = prompt ? `${cap.baseMessage}\n\n${prompt}` : cap.baseMessage;
+    try {
+      await sc.agent.sendMessage(msg);
+      whisper('Sent to Main Chat', { kind: 'ai' });
+    } catch (err) {
+      whisper(err.message, { kind: 'error' });
+    }
+  }
+
+  el.captureSend.onclick = submitCaptureComposer;
+  el.captureClose.onclick = closeCaptureComposer;
+  el.capturePrompt.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeCaptureComposer();
+    } else if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      submitCaptureComposer();
+    }
+  });
+
+  // Auto-collapse inline capture bar when user sends or removes the staged chip from Main Chat
+  sc.ui?.onArtifactCommentRemoved?.((removedId) => {
+    if (state.pendingCapture && state.pendingCapture.id === removedId) {
+      state.pendingCapture = null;
+      if (el.magneticDock.dataset.mode === 'capture') {
+        closeCaptureComposer();
+      }
+    }
+  });
+
+  el.btnRecord.onclick = async (e) => {
+    e.stopPropagation();
+    closePopovers();
+    if (!state.recording) {
+      try {
+        const res = await apiPost('/api/simctl', {
+          cmd: 'record_start',
+          conversationId: sidecarConversationId,
+        });
+        setRecordingUi(true, res.startedAt || Date.now());
+        whisper('Recording video… Click ■ to finish', { ms: 2200 });
+      } catch (err) {
+        setRecordingUi(false);
+        whisper(err.message, { kind: 'error', ms: 3800 });
+      }
+    } else {
+      el.btnRecord.disabled = true;
+      whisper('Finalizing MP4 video…', { ms: 0 });
+      try {
+        const res = await apiPost('/api/simctl', { cmd: 'record_stop' });
+        setRecordingUi(false);
+        const durLabel = `${res.durationSec || 1}s`;
+        stageCaptureToChat({
+          kind: 'video',
+          badge: `VIDEO ${durLabel}`,
+          path: res.path,
+          baseMessage: `[iOS Simulator Bug Recording (${durLabel} H.264 MP4)]: ${res.path}`,
+          selection: `Screen recording (${durLabel})`,
+          immediate: e.shiftKey,
+          whisperLabel: `Recorded ${durLabel} MP4 → Staged to Chat`,
+        });
+      } catch (err) {
+        setRecordingUi(false);
+        whisper(err.message, { kind: 'error', ms: 3800 });
+      } finally {
+        el.btnRecord.disabled = false;
+      }
+    }
+  };
+
+  el.btnShotAi.onclick = async (e) => {
     fireShutterFlash();
     try {
       const res = await apiPost('/api/simctl', { cmd: 'screenshot_save', conversationId: sidecarConversationId });
-      await sc.agent.sendMessage(`iOS Simulator snapshot: ${res.path}`);
-      whisper('Full frame → Chat', { kind: 'ai' });
+      stageCaptureToChat({
+        kind: 'frame',
+        badge: 'FRAME',
+        path: res.path,
+        baseMessage: `[iOS Simulator Snapshot]: ${res.path}`,
+        selection: 'Full-frame simulator snapshot',
+        immediate: e.shiftKey,
+        whisperLabel: 'Frame staged → Chat',
+      });
     } catch (err) {
       whisper(err.message, { kind: 'error' });
     }
   };
 
-  el.btnTheme.onclick = async () => {
+  async function toggleAppearance() {
     const next = state.appearance === 'dark' ? 'light' : 'dark';
     state.appearance = next;
     await apiPost('/api/simctl', { cmd: 'appearance', mode: next });
-  };
+    whisper(`iOS Appearance → ${next}`);
+  }
 
   el.btnType.onclick = (e) => {
     e.stopPropagation();
@@ -1492,6 +1698,8 @@
       await apiPost('/api/input', { type: 'button', data: { button: 'app_switcher' } });
     } else if (cmd === 'lock-btn') {
       await apiPost('/api/input', { type: 'button', data: { button: 'lock' } });
+    } else if (cmd === 'toggle-appearance') {
+      await toggleAppearance();
     } else if (cmd === 'clean-status') {
       await apiPost('/api/simctl', { cmd: 'status_bar', mode: 'clean' });
       whisper('Status bar → 9:41');
@@ -1624,6 +1832,23 @@
         }
       } catch {}
     });
+    es.addEventListener('record_stopped', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        setRecordingUi(false);
+        if (d.path) {
+          const durLabel = `${d.durationSec || 120}s`;
+          stageCaptureToChat({
+            kind: 'video',
+            badge: `VIDEO ${durLabel}`,
+            path: d.path,
+            baseMessage: `[iOS Simulator Bug Recording (${durLabel} H.264 MP4)]: ${d.path}`,
+            selection: `Screen recording (${durLabel})`,
+            whisperLabel: `Auto-saved ${durLabel} MP4 → Staged to Chat`,
+          });
+        }
+      } catch {}
+    });
     es.addEventListener('app_log', (e) => {
       try {
         const { line } = JSON.parse(e.data);
@@ -1649,6 +1874,15 @@
         toggleSpatialLens(true);
       } else if (demoState === 'input') {
         openInlineInput('text');
+      } else if (demoState === 'recording') {
+        setRecordingUi(true, Date.now() - 4200);
+      } else if (demoState === 'capture') {
+        stageCaptureToChat({
+          kind: 'video',
+          badge: 'VIDEO 4.2s',
+          path: '',
+          baseMessage: '[iOS Simulator Bug Recording]',
+        });
       } else if (demoState === 'matrix') {
         el.deviceSheet.classList.remove('hidden');
         el.deviceTrigger.setAttribute('aria-expanded', 'true');
