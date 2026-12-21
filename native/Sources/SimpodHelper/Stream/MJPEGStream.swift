@@ -26,7 +26,6 @@ final class MJPEGStream: Stream, @unchecked Sendable {
         self.sink = sink
         self.fps = max(1, min(120, fps))
         self.maxDim = maxDim
-        sink.write(MJPEGEnvelope.header)
         self.jpeg = JPEGEncoder(quality: quality)
     }
 
@@ -148,6 +147,6 @@ final class MJPEGStream: Stream, @unchecked Sendable {
     private func encode(_ surface: IOSurface) {
         guard let pb = scaler.downscale(surface, scale: 1, maxDimension: maxDim) else { return }
         guard let bytes = jpeg.encode(pb) else { return }
-        sink.write(MJPEGEnvelope.send(frame: bytes))
+        sink.writeDirectFrame(bytes)
     }
 }

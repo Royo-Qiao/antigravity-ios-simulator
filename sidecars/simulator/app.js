@@ -350,6 +350,8 @@
   function mapChromeButtonToHid(name) {
     const n = String(name || '').toLowerCase();
     if (n.includes('power') || n.includes('lock') || n.includes('sleep')) return 'lock';
+    if (n.includes('volume') && (n.includes('up') || n.includes('+'))) return 'volume_up';
+    if (n.includes('volume') && (n.includes('down') || n.includes('-'))) return 'volume_down';
     if (n.includes('home')) return 'home';
     if (n.includes('action') || n.includes('side')) return 'side_button';
     if (n.includes('siri')) return 'siri';
@@ -1423,13 +1425,16 @@
     state.orientation = next;
     el.rotator.classList.add('rotating');
     clearTimeout(rotateAnimTimer);
-    rotateAnimTimer = setTimeout(() => el.rotator.classList.remove('rotating'), 380);
+    rotateAnimTimer = setTimeout(() => el.rotator.classList.remove('rotating'), 230);
     layoutSimulator();
     apiPost('/api/input', { type: 'orientation', data: { orientation: next } }).catch(() => {});
-    if (state.inspectMode) setTimeout(loadAxOverlay, 550);
+    if (state.inspectMode) setTimeout(loadAxOverlay, 340);
   }
 
-  el.btnCornerRotate.onclick = (e) => {
+  // Trigger on pointerdown (0ms mouse-down response instead of ~90ms mouse-up lag)
+  el.btnCornerRotate.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
     e.stopPropagation();
     stepRotation(e.shiftKey ? -1 : 1);
   };
@@ -1437,17 +1442,22 @@
     e.preventDefault();
     stepRotation(-1);
   };
-  el.btnRotate.onclick = (e) => {
+  el.btnRotate.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
     e.stopPropagation();
     stepRotation(e.shiftKey ? -1 : 1);
   };
 
-  let lastHomeClick = 0;
-  el.btnHome.onclick = () => {
-    const now = Date.now();
-    const isDouble = now - lastHomeClick < 320;
-    lastHomeClick = now;
-    apiPost('/api/input', { type: 'button', data: { button: isDouble ? 'app_switcher' : 'home' } });
+  let lastHomeDown = 0;
+  el.btnHome.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const now = performance.now();
+    const isDouble = now - lastHomeDown < 280;
+    lastHomeDown = now;
+    apiPost('/api/input', { type: 'button', data: { button: isDouble ? 'app_switcher' : 'home' } }).catch(() => {});
   };
 
   // ---------------------------------------------------------------------------
@@ -1814,7 +1824,7 @@
         const d = JSON.parse(e.data);
         if (d.udid && d.udid !== state.activeUdid) {
           refreshState();
-        } else if (d.orientation) {
+        } else if (d.orientation && d.orientation !== state.orientation) {
           state.orientation = d.orientation;
           layoutSimulator();
         }

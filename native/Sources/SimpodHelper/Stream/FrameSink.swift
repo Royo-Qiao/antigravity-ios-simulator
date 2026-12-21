@@ -26,6 +26,8 @@ final class FrameSink: @unchecked Sendable {
     private let parser: FrameParser
     private let lock = NSLock()
     private var lastWrite: Task<Void, Never>?
+    private var latestCoalescedFrame: ByteBuffer?
+    private var isDrainingCoalesced = false
 
     init(outbound: WebSocketOutboundWriter, format: StreamFormat) {
         self.outbound = outbound
@@ -35,6 +37,38 @@ final class FrameSink: @unchecked Sendable {
     func write(_ data: Data) {
         for msg in parser.parse(data) {
             enqueue(msg)
+        }
+    }
+
+    private func popNextCoalescedFrame() -> ByteBuffer? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let next = latestCoalescedFrame else {
+            isDrainingCoalesced = false
+            return nil
+        }
+        latestCoalescedFrame = nil
+        return next
+    }
+
+    /// Zero-scan direct JPEG frame path with latest-frame coalescing so slow
+    /// consumers always see the newest frame with zero queue buildup.
+    func writeDirectFrame(_ jpeg: Data) {
+        let buf = ByteBuffer(bytes: jpeg)
+        lock.lock()
+        latestCoalescedFrame = buf
+        if isDrainingCoalesced {
+            lock.unlock()
+            return
+        }
+        isDrainingCoalesced = true
+        lock.unlock()
+
+        let outbound = self.outbound
+        Task { [weak self] in
+            while let self, let next = self.popNextCoalescedFrame() {
+                try? await outbound.write(.binary(next))
+            }
         }
     }
 

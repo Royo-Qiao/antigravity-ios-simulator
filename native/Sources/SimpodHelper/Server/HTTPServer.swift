@@ -34,6 +34,7 @@ final class HTTPServer: Sendable {
         self.frameCapture = SimulatorFrameCapture(udid: udid)
         self.accessibility = SimulatorAccessibilityBridge(udid: udid)
         self.chromeRenderer = ChromeRenderer()
+        self.hidInput.prewarm()
     }
 
     func start() async throws {
@@ -333,7 +334,7 @@ private extension HTTPServer {
                 // Binary frames are ignored — the protocol is text-only one way
                 // (commands in) and binary one way (video out).
                 guard case .text(let message) = wsMessage else { continue }
-                if await handleHIDInputWs(line: message, outbound: outbound) { continue }
+                if await handleHIDInputWs(line: message, outbound: outbound, stream: stream) { continue }
                 if await handleAccessibilityWs(line: message, outbound: outbound) { continue }
             }
         } catch {}
@@ -370,7 +371,7 @@ private extension HTTPServer {
         return true
     }
 
-    func handleHIDInputWs(line: String, outbound: WebSocketOutboundWriter) async -> Bool {
+    func handleHIDInputWs(line: String, outbound: WebSocketOutboundWriter, stream: any Stream) async -> Bool {
         guard let data = line.data(using: .utf8),
               let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               (dict["wsType"] as? String) == "hid_input",
@@ -397,6 +398,12 @@ private extension HTTPServer {
                 let hardwareButton = HIDInput.HardwareButton(rawValue: json.button) ?? .home
                 try self.hidInput.press(hardwareButton)
             }
+            Task {
+                try? await Task.sleep(for: .milliseconds(25))
+                stream.requestSnapshot()
+                try? await Task.sleep(for: .milliseconds(140))
+                stream.requestSnapshot()
+            }
         case .pinch:
             await dispatch(type: type, payload: payload, outbound: outbound, log: "MultiTouch") { (json: MultiTouchEventPayload) in
                 try self.hidInput.pinch(
@@ -414,6 +421,12 @@ private extension HTTPServer {
             await dispatch(type: type, payload: payload, outbound: outbound, log: "Orientation") { (json: OrientationEventPayload) in
                 let deviceOrientation = HIDInput.DeviceOrientation(rawValue: json.orientation) ?? .unknown
                 _ = try self.hidInput.setOrientation(deviceOrientation)
+            }
+            Task {
+                try? await Task.sleep(for: .milliseconds(25))
+                stream.requestSnapshot()
+                try? await Task.sleep(for: .milliseconds(160))
+                stream.requestSnapshot()
             }
         default:
             break

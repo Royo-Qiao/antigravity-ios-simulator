@@ -23,7 +23,17 @@ process.env.PATH = `/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sb
 let activeUdid = null;
 const orientations = new Map(); // udid -> 1 (portrait) | 2 (upsideDown) | 3 (landscapeRight) | 4 (landscapeLeft)
 const appearances = new Map();  // udid -> 'light' | 'dark'
-let simWindowHidden = false;
+let simWindowHidden = true;
+let detachPrefConfigured = false;
+
+async function suppressStandaloneSimulatorApp() {
+  if (!simWindowHidden) return;
+  if (!detachPrefConfigured) {
+    detachPrefConfigured = true;
+    execFileAsync('/usr/bin/defaults', ['write', 'com.apple.iphonesimulator', 'DetachOnAppQuit', '-bool', 'true']).catch(() => {});
+  }
+  await execFileAsync('/usr/bin/killall', ['-9', 'Simulator']).catch(() => {});
+}
 let activeBuildProc = null;
 let logStreamProc = null;
 let logStreamFilter = '';
@@ -82,9 +92,11 @@ function pushMjpegFrame(res, jpegBuf) {
   // Drop intermediate frame if socket buffer is backed up so live view never lags
   if (res.writableNeedDrain) return true;
   try {
-    res.write(`--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpegBuf.length}\r\n\r\n`);
+    // Trailing `--frame\r\n` boundary forces Chromium/Electron's multipart parser
+    // to flush and decode every frame immediately (0ms final-frame stall!).
+    res.write(`Content-Type: image/jpeg\r\nContent-Length: ${jpegBuf.length}\r\n\r\n`);
     res.write(jpegBuf);
-    res.write('\r\n');
+    res.write('\r\n--frame\r\n');
     return true;
   } catch {
     return false;
@@ -158,7 +170,7 @@ async function ensureSession(udid) {
 
     // Prime initial frame immediately via /snapshot.jpg so first viewer gets <20ms paint
     try {
-      const snapRes = await fetch(`http://127.0.0.1:${port}/snapshot.jpg?quality=0.82&maxDim=1600`);
+      const snapRes = await fetch(`http://127.0.0.1:${port}/snapshot.jpg?quality=0.8&maxDim=1320`);
       if (snapRes.ok) {
         const buf = Buffer.from(await snapRes.arrayBuffer());
         if (buf.length > 0) {
@@ -169,6 +181,7 @@ async function ensureSession(udid) {
       }
     } catch {}
 
+    suppressStandaloneSimulatorApp().catch(() => {});
     connectHelperWS(sess);
     sess.ready = true;
     sess.starting = null;
@@ -180,7 +193,7 @@ async function ensureSession(udid) {
 
 function connectHelperWS(sess) {
   if (!sessions.has(sess.udid)) return;
-  const wsUrl = `ws://127.0.0.1:${sess.port}/ws?format=mjpeg&fps=60&quality=0.82&maxDim=1600`;
+  const wsUrl = `ws://127.0.0.1:${sess.port}/ws?format=mjpeg&fps=60&quality=0.78&maxDim=1320`;
   const ws = new WebSocket(wsUrl);
   ws.binaryType = 'arraybuffer';
   sess.ws = ws;
@@ -507,6 +520,7 @@ function runBuildAndLaunch({ workspaceDir, projectPath, isWorkspace, scheme, udi
       await execFileAsync(XCRUN, ['simctl', 'terminate', udid, bundleId]).catch(() => {});
       await execFileAsync(XCRUN, ['simctl', 'install', udid, appPath]);
       const { stdout: launchOut } = await execFileAsync(XCRUN, ['simctl', 'launch', udid, bundleId]);
+      suppressStandaloneSimulatorApp().catch(() => {});
       broadcastSSE('build_log', { phase: 'done', line: `Launched ${launchOut.trim()}`, done: true, ok: true, bundleId });
       broadcastSSE('ai_action', { kind: 'launch', label: `Launched ${scheme}` });
     } catch (err) {
@@ -874,14 +888,12 @@ app.api('/api/simctl', async (data) => {
   }
   if (cmd === 'toggle_sim_window') {
     const hide = data.hide !== undefined ? Boolean(data.hide) : !simWindowHidden;
+    simWindowHidden = hide;
     if (hide) {
-      await execFileAsync('/usr/bin/osascript', [
-        '-e', 'tell application "System Events" to if exists process "Simulator" then set visible of process "Simulator" to false',
-      ]).catch(() => {});
+      await suppressStandaloneSimulatorApp();
     } else {
       await execFileAsync('/usr/bin/open', ['-a', 'Simulator']).catch(() => {});
     }
-    simWindowHidden = hide;
     return { ok: true, simWindowHidden };
   }
   if (cmd === 'screenshot_save') {
@@ -1031,13 +1043,14 @@ function handleStreamingRoutes(req, res) {
           'Connection': 'keep-alive',
         });
         res.socket?.setNoDelay(true);
+        res.write('--frame\r\n');
         sess.mjpegClients.add(res);
 
         // Immediately push cached frame or grab fresh snapshot so static screens render in <20ms!
         let initial = sess.latestFrame;
         if (!initial) {
           try {
-            const snap = await fetch(`http://127.0.0.1:${sess.port}/snapshot.jpg?quality=0.82&maxDim=1600`);
+            const snap = await fetch(`http://127.0.0.1:${sess.port}/snapshot.jpg?quality=0.8&maxDim=1320`);
             if (snap.ok) {
               initial = Buffer.from(await snap.arrayBuffer());
               sess.latestFrame = initial;

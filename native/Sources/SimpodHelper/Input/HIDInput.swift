@@ -149,6 +149,15 @@ final class HIDInput: @unchecked Sendable {
         UInt32, // HID usage code (USB keyboard page 0x07)
         UInt32 // direction: 1=down, 2=up
     ) -> UnsafeMutableRawPointer?
+
+    // IndigoHIDMessageForHIDArbitrary(uint32 target, uint32 page, uint32 usage, uint32 direction)
+    // Honored on Xcode 26+ digitizer target (0x32) for Home (0x0C, 0x40), Power (0x0C, 0x30), Volume (0x0C, 0xE9/0xEA).
+    private typealias HIDArbitraryFn = @convention(c) (
+        UInt32, // target (0x32)
+        UInt32, // usagePage
+        UInt32, // usage
+        UInt32  // direction: 1=down, 2=up
+    ) -> UnsafeMutableRawPointer?
     
     // ObjC send IMP — matches SimDeviceLegacyHIDClient's
     // -sendWithMessage:freeWhenDone:completionQueue:completion:
@@ -165,7 +174,7 @@ final class HIDInput: @unchecked Sendable {
     // Dispatch queue for button events that need precise timing (double-
     // home, Siri long-press). Separate from the calling thread so the
     // caller is not blocked during the hold interval.
-    private let buttonQueue = DispatchQueue(label: "com.hidinjector.button", qos: .userInitiated)
+    private let buttonQueue = DispatchQueue(label: "com.hidinjector.button", qos: .userInteractive)
     
     private let udid: String
     private let warmLock = NSLock()
@@ -173,6 +182,8 @@ final class HIDInput: @unchecked Sendable {
     // Lazily created on first use (ensureWarm). Once set, lives for the
     // instance's lifetime. Declared as AnyObject to avoid importing SimulatorKit.
     private var hidClient: AnyObject?
+    private var cachedDevice: NSObject?
+    private var cachedPurplePort: mach_port_t = 0
     private var sendSel: Selector?
     
     // Cached send IMP — avoids repeated class_getMethodImplementation lookups
@@ -182,9 +193,16 @@ final class HIDInput: @unchecked Sendable {
     private var mouseFn: MouseFn?
     private var buttonFn: ButtonFn?
     private var keyboardFn: KeyboardFn?
+    private var hidArbitraryFn: HIDArbitraryFn?
     
     init(udid: String) {
         self.udid = udid
+    }
+
+    func prewarm() {
+        buttonQueue.async { [weak self] in
+            _ = try? self?.getHIDClient()
+        }
     }
     
     func touch(phase: TouchPhase, x: Double, y: Double, edge: TouchEdge = .none) throws {
@@ -217,44 +235,65 @@ final class HIDInput: @unchecked Sendable {
         }
 
         switch btn {
+            case .home:
+                if let afn = hidArbitraryFn {
+                    let client = try getHIDClient()
+                    if let down = afn(0x32, 0x0c, 0x40, 1) {
+                        sendRaw(down, to: client)
+                    }
+                    buttonQueue.asyncAfter(deadline: .now() + 0.010) { [self] in
+                        guard let c = try? self.getHIDClient(),
+                              let up = afn(0x32, 0x0c, 0x40, 2) else { return }
+                        self.sendRaw(up, to: c)
+                    }
+                } else {
+                    launchSpringBoard()
+                }
+
             case .appSwitcher:
-                // Double-home: two independent press-release cycles 150 ms apart.
-                // SpringBoard listens to the home eventSource regardless of
-                // physical home-button presence (Face ID iPhones included).
                 buttonQueue.async { [self] in
                     guard let client = try? self.getHIDClient() else { return }
-                    self.pressButtonSync(source: btn.eventSource,
-                                         holdUs: 120_000, fn: bfn, client: client)
-                    usleep(150_000)
-                    self.pressButtonSync(source: btn.eventSource,
-                                         holdUs: 120_000, fn: bfn, client: client)
+                    if let afn = self.hidArbitraryFn {
+                        self.pressArbitrarySync(page: 0x0c, usage: 0x40, holdUs: 12_000, fn: afn, client: client)
+                        usleep(65_000)
+                        self.pressArbitrarySync(page: 0x0c, usage: 0x40, holdUs: 12_000, fn: afn, client: client)
+                    } else {
+                        self.pressButtonSync(source: btn.eventSource, holdUs: 80_000, fn: bfn, client: client)
+                        usleep(110_000)
+                        self.pressButtonSync(source: btn.eventSource, holdUs: 80_000, fn: bfn, client: client)
+                    }
                 }
 
             case .siri:
-                // iOS only responds to Siri button if it's held ≥ ~280 ms.
-                // We default to 320 ms for margin; the caller can override.
-                let holdUs = UInt32(0.32 * 1_000_000)
+                let holdUs = UInt32(0.30 * 1_000_000)
                 buttonQueue.async { [self] in
                     guard let client = try? self.getHIDClient() else { return }
                     self.pressButtonSync(source: btn.eventSource, holdUs: holdUs, fn: bfn, client: client)
                 }
-            case .home:
-                launchSpringBoard()
 
-            case .volumeUp, .volumeDown:
-                // CoreSimulator does not route hardware volume events: the
-                // Indigo button sources (0x2/0x3), keyboard usages
-                // (0x80/0x81), and consumer-page usages are all ignored, and
-                // neither Simulator.app, idb, nor Appium expose volume on
-                // simulators. Fail loudly instead of silently dropping it.
-                throw HIDInputError.unsupported(
-                    "volume buttons can't be injected into the iOS Simulator"
-                )
+            case .volumeUp:
+                if let afn = hidArbitraryFn {
+                    let client = try getHIDClient()
+                    pressArbitrarySync(page: 0x0c, usage: 0xe9, holdUs: 16_000, fn: afn, client: client)
+                }
+
+            case .volumeDown:
+                if let afn = hidArbitraryFn {
+                    let client = try getHIDClient()
+                    pressArbitrarySync(page: 0x0c, usage: 0xea, holdUs: 16_000, fn: afn, client: client)
+                }
+
+            case .lock:
+                let client = try getHIDClient()
+                if let afn = hidArbitraryFn {
+                    pressArbitrarySync(page: 0x0c, usage: 0x30, holdUs: 14_000, fn: afn, client: client)
+                } else {
+                    self.pressButtonSync(source: btn.eventSource, holdUs: 40_000, fn: bfn, client: client)
+                }
 
             default:
-                let holdUs = UInt32(0.12 * 1_000_000)
                 let client = try getHIDClient()
-                self.pressButtonSync(source: btn.eventSource, holdUs: holdUs, fn: bfn, client: client)
+                self.pressButtonSync(source: btn.eventSource, holdUs: 35_000, fn: bfn, client: client)
         }
     }
     
@@ -276,66 +315,74 @@ final class HIDInput: @unchecked Sendable {
       }
     
     func setOrientation(_ orientation: DeviceOrientation) throws -> Bool {
-        guard let device = SimulatorHelper.findSimDevice(with: udid) else {
+        let device: NSObject
+        if let existing = cachedDevice {
+            device = existing
+        } else if let found = SimulatorHelper.findSimDevice(with: udid) {
+            cachedDevice = found
+            device = found
+        } else {
             throw HIDInputError.deviceNotFound(udid)
         }
-        
-        // SimDevice exposes a -lookup:error: method that returns a mach port
-        // by name. PurpleWorkspacePort is published by the simulated
-        // backboardd process and is the standard channel for GSEvents.
-        let lookupSel = NSSelectorFromString("lookup:error:")
-        typealias LookupFn = @convention(c) (
-            AnyObject, Selector, NSString,
-            AutoreleasingUnsafeMutablePointer<NSError?>
-        ) -> mach_port_t
-        guard let lookupIMP = class_getMethodImplementation(
-            object_getClass(device)!, lookupSel
-        )
-        else { throw HIDInputError.orientationPortNotFound }
-        
-        var lookupErr: NSError?
-        let port = unsafeBitCast(lookupIMP, to: LookupFn.self)(
-            device, lookupSel, "PurpleWorkspacePort" as NSString, &lookupErr
-        )
-        guard port != 0 else { throw HIDInputError.orientationPortNotFound }
-        
-        // Wire format reverse-engineered from Simulator.app + idb:
-        //   offset 0x00  mach_msg_header_t (24 bytes)
-        //   offset 0x18  GSEvent type | host flag (UInt32)
-        //   offset 0x48  record_info_size = 4 (UInt32)
-        //   offset 0x4C  UIDeviceOrientation value (UInt32)
-        //   total msgh_size = 108 bytes
-        //
-        // gsEventHostFlag (0x20000) tells backboardd the event originated
-        // from the host, not from the simulated device. Without it the event
-        // is dropped by GraphicsServices.
-        var buf = [UInt8](repeating: 0, count: 112)
-        return buf.withUnsafeMutableBufferPointer { ptr in
-            let base = UnsafeMutableRawPointer(ptr.baseAddress!)
-            let hdr = base.assumingMemoryBound(to: mach_msg_header_t.self)
-            
-            hdr.pointee.msgh_bits = mach_msg_bits_t(MACH_MSG_TYPE_COPY_SEND)
-            hdr.pointee.msgh_size = 108
-            hdr.pointee.msgh_remote_port = port
-            hdr.pointee.msgh_local_port = mach_port_t(MACH_PORT_NULL)
-            hdr.pointee.msgh_voucher_port = mach_port_t(MACH_PORT_NULL)
-            hdr.pointee.msgh_id = 0x7b // kGSEventMachMessageID
-            
-            // gsEventTypeDeviceOrientationChanged = 50, host flag = 0x20000
-            base.storeBytes(of: UInt32(50) | UInt32(0x20000), toByteOffset: 0x18, as: UInt32.self)
-            base.storeBytes(of: UInt32(4), toByteOffset: 0x48, as: UInt32.self)
-            base.storeBytes(of: orientation.rawValue, toByteOffset: 0x4c, as: UInt32.self)
-            
-            let kr = mach_msg_send(hdr)
-            if kr != KERN_SUCCESS {
-                fputs("[HIDInput] mach_msg_send failed kr=\(kr)\n", stderr)
-                return false
-            }
-            return true
+
+        func resolvePurplePort() throws -> mach_port_t {
+            let lookupSel = NSSelectorFromString("lookup:error:")
+            typealias LookupFn = @convention(c) (
+                AnyObject, Selector, NSString,
+                AutoreleasingUnsafeMutablePointer<NSError?>
+            ) -> mach_port_t
+            guard let lookupIMP = class_getMethodImplementation(
+                object_getClass(device)!, lookupSel
+            ) else { throw HIDInputError.orientationPortNotFound }
+            var lookupErr: NSError?
+            let p = unsafeBitCast(lookupIMP, to: LookupFn.self)(
+                device, lookupSel, "PurpleWorkspacePort" as NSString, &lookupErr
+            )
+            guard p != 0 else { throw HIDInputError.orientationPortNotFound }
+            cachedPurplePort = p
+            return p
         }
+
+        var port = cachedPurplePort != 0 ? cachedPurplePort : try resolvePurplePort()
+
+        func sendMsg(to targetPort: mach_port_t) -> kern_return_t {
+            var buf = [UInt8](repeating: 0, count: 112)
+            return buf.withUnsafeMutableBufferPointer { ptr in
+                let base = UnsafeMutableRawPointer(ptr.baseAddress!)
+                let hdr = base.assumingMemoryBound(to: mach_msg_header_t.self)
+                hdr.pointee.msgh_bits = mach_msg_bits_t(MACH_MSG_TYPE_COPY_SEND)
+                hdr.pointee.msgh_size = 108
+                hdr.pointee.msgh_remote_port = targetPort
+                hdr.pointee.msgh_local_port = mach_port_t(MACH_PORT_NULL)
+                hdr.pointee.msgh_voucher_port = mach_port_t(MACH_PORT_NULL)
+                hdr.pointee.msgh_id = 0x7b
+                base.storeBytes(of: UInt32(50) | UInt32(0x20000), toByteOffset: 0x18, as: UInt32.self)
+                base.storeBytes(of: UInt32(4), toByteOffset: 0x48, as: UInt32.self)
+                base.storeBytes(of: orientation.rawValue, toByteOffset: 0x4c, as: UInt32.self)
+                return mach_msg_send(hdr)
+            }
+        }
+
+        var kr = sendMsg(to: port)
+        if kr != KERN_SUCCESS {
+            port = try resolvePurplePort()
+            kr = sendMsg(to: port)
+        }
+        return kr == KERN_SUCCESS
     }
     
     private func launchSpringBoard() {
+        let dev = cachedDevice ?? SimulatorHelper.findSimDevice(with: udid)
+        if let dev {
+            cachedDevice = dev
+            let sel = NSSelectorFromString("launchApplicationAsyncWithID:options:completionQueue:completionHandler:")
+            if dev.responds(to: sel),
+               let imp = class_getMethodImplementation(type(of: dev), sel) {
+                typealias LaunchFn = @convention(c) (AnyObject, Selector, NSString, NSDictionary?, DispatchQueue, Any?) -> Void
+                unsafeBitCast(imp, to: LaunchFn.self)(dev, sel, "com.apple.springboard" as NSString, nil, buttonQueue, nil)
+                return
+            }
+        }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
         process.arguments = ["simctl", "launch", udid, "com.apple.springboard"]
@@ -396,9 +443,9 @@ private extension HIDInput {
         }
         if let keyboardPtr = dlsym(handle, "IndigoHIDMessageForKeyboardArbitrary") {
             keyboardFn = unsafeBitCast(keyboardPtr, to: KeyboardFn.self)
-            print("[hid] IndigoHIDMessageForKeyboardArbitrary loaded")
-        } else {
-            print("[hid] Warning: IndigoHIDMessageForKeyboardArbitrary not found")
+        }
+        if let arbPtr = dlsym(handle, "IndigoHIDMessageForHIDArbitrary") {
+            hidArbitraryFn = unsafeBitCast(arbPtr, to: HIDArbitraryFn.self)
         }
     }
     
@@ -466,6 +513,18 @@ private extension HIDInput {
         }
         usleep(holdUs)
         if let up = fn(source, HardwareButton.directionUp, HardwareButton.target) {
+            sendRaw(up, to: client)
+        }
+    }
+
+    private func pressArbitrarySync(page: UInt32, usage: UInt32, holdUs: UInt32,
+                                    fn: HIDArbitraryFn, client: AnyObject)
+    {
+        if let down = fn(0x32, page, usage, 1) {
+            sendRaw(down, to: client)
+        }
+        usleep(holdUs)
+        if let up = fn(0x32, page, usage, 2) {
             sendRaw(up, to: client)
         }
     }

@@ -5,7 +5,7 @@
 //  Created by Tomiwa Idowu on 6/11/26.
 //
 
-protocol Stream {
+protocol Stream: AnyObject, Sendable {
     func start(frameCapture: SimulatorFrameCapture) throws
     
     func stop()
