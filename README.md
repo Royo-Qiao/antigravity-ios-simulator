@@ -128,6 +128,8 @@ Bundles a zero-dependency stdio MCP server (`ios-simulator`) with 9 tools:
 
 ## Architecture & Security Transparency
 
+[![M8ven Listed](https://img.shields.io/badge/M8ven-Listed-blue)](https://m8ven.ai/mcp/royo-qiao-antigravity-ios-simulator-wsftj9)
+
 ```mermaid
 flowchart LR
   UI["Antigravity Auxiliary Pane<br/>(plugin:// Sidecar Web UI)"] <-->|"MJPEG 60 FPS + SSE + REST"| Sidecar["sidecars/simulator/main.mjs<br/>(SidecarApp + Multiplexer)"]
